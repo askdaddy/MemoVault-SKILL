@@ -32,10 +32,27 @@ maintained.
   location. It points to the skill source so there is one source of truth.
 - **Cache repo** (remote install only) = `~/.cache/memovault/repo` by default.
   The one-line installer clones or updates this tree, then runs the real
-  `install.sh` from it. `.source-origin` then points here so `upgrade` can
-  `git pull` the same cache.
+  `install.sh` from it. `.source-origin` records the path for explicit offline use.
 
-## 3. One-line install
+## 3. Install
+
+### Global Codex via skills.sh
+
+For a new install, use Node.js with npx and git. Pin the repository tag and
+select the root skill to avoid installing the nested testing skill.
+
+```bash
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.0' --skill memovault -g -a codex -y --no-config --no-telemetry
+npx -y skills@1.11.0 list -g -a codex
+~/.agents/skills/memovault/scripts/memovault.sh preflight
+```
+
+This installs the skill at `~/.agents/skills/memovault`. It does not inject
+agent rules or scaffold a vault. The runtime uses the default path or
+`AGENT_MEMO_VAULT`. For existing installations use section 8. Direct
+reinstallation can remove local files such as `env.sh`.
+
+### Native one-line install
 
 No prior `git clone` of this repository is required:
 
@@ -53,7 +70,7 @@ curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/insta
 
 How it works: if `install.sh` is not running from a full checkout, it syncs
 `$MEMOVAULT_CACHE_REPO` (default `~/.cache/memovault/repo`) from
-`$MEMOVAULT_REPO_URL` at `$MEMOVAULT_REF` (default `main`), then `exec`s that
+`$MEMOVAULT_REPO_URL` at `$MEMOVAULT_REF` (default latest stable release tag), then `exec`s that
 tree's `install/install.sh`. Running `./install/install.sh` inside a clone
 skips the remote sync and uses the working tree.
 
@@ -61,7 +78,7 @@ skips the remote sync and uses the working tree.
 |---|---|---|
 | `MEMOVAULT_CACHE_REPO` | Clone directory for remote mode | `~/.cache/memovault/repo` |
 | `MEMOVAULT_REPO_URL` | Git remote URL | `https://github.com/askdaddy/MemoVault-SKILL.git` |
-| `MEMOVAULT_REF` | Branch or tag | `main` |
+| `MEMOVAULT_REF` | Explicit branch or tag override | Latest stable tag |
 
 ## 4. Commands
 
@@ -206,51 +223,54 @@ Restart your agent after injection so it reloads skills/rules.
 
 ## 8. Upgrade
 
-Re-sync the installed skill from the **newest complete tree** among:
-
-1. `MEMOVAULT_DEV_REPO` (force override, if set and complete)
-2. Otherwise the newest `VERSION` among: installer ROOT, `.source-origin`, and
-   `~/.cache/memovault/repo` (tie-break: ROOT > origin > cache)
-
-Shared logic lives in `install/lib/resolve.sh`. The skill install copies the
-whole `install/` directory so `memovault upgrade` can find the installer.
+`version` and `preflight` are offline. Network operations need git and
+either an authenticated GitHub CLI or curl and Node.js when gh is absent.
+If there is a global skills.sh lock, Node.js checks its ownership. A
+managed install also needs npx. Keep credentials out of configuration files.
 
 ```bash
-export MEMOVAULT_DEV_REPO="$HOME/Workspace/MemoVault-SKILL"   # optional force
+MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
+"$MM" version
+"$MM" check-update
+"$MM" upgrade --dry-run
+"$MM" upgrade
+"$MM" upgrade --version 0.11.0
 ```
 
-From anywhere:
+For an installation older than 0.11.0, first run the **new** installer
+from a checkout of the target release. This preserves the existing global
+installation settings and uses skills.sh when its lock owns MemoVault.
 
 ```bash
-~/.agents/skills/memovault/scripts/memovault.sh upgrade
-~/.agents/skills/memovault/scripts/memovault.sh upgrade --no-pull
-~/.agents/skills/memovault/scripts/memovault.sh upgrade --force
+git clone --branch v0.11.0 --depth 1 https://github.com/askdaddy/MemoVault-SKILL.git
+cd MemoVault-SKILL
+./install/install.sh --upgrade --version 0.11.0 --dry-run
+./install/install.sh --upgrade --version 0.11.0
 ```
 
-Or from a checkout:
-
-```bash
-./install/install.sh --upgrade            # refresh cache best-effort + re-sync
-./install/install.sh --upgrade --no-pull  # skip git pull / cache refresh
-./install/install.sh --upgrade --dry-run  # preview
-./install/install.sh --upgrade --vault ~/my-vault   # rewrite env.sh default
-./install/install.sh --upgrade --reset-env          # rewrite env to ~/.agent-memo-vault
-```
-
-Notes:
-- **0.7.2 to 0.8.0 requires `upgrade`.** Until then the installed helper is still
-  phrase FTS and adapters still tell agents to dump "narrow keywords". Run
-  `memovault upgrade` (or `./install/install.sh --upgrade`) so agents pick up
-  token-OR recall, 1-3 token protocol, and MOC exclusion.
-- `preflight` hints when a newer full tree is available vs installed `VERSION`.
-- Version gate: newer upgrades; equal needs `--force`; older **refuses** unless
-  `--force` (downgrade).
-- Injection always overwrites stubs during upgrade; that is separate from the
-  version gate.
-- Existing `env.sh` is **kept** by default so a polluted shell
-  `AGENT_MEMO_VAULT` cannot rewrite your vault path. Use `--vault` or
-  `--reset-env` to change it.
-- Upgrade never deletes vault notes.
+- `check-update` prints `status=current|update-available|ahead`, installed
+  version, tag and commit. A lookup failure returns nonzero. Pinning
+  requires an actual stable Release, including for older tags.
+- Equal versions are a no-op unless `--force` is supplied. An intentional
+  rollback requires both `--version X.Y.Z` and `--force`. A rollback to
+  an older helper restores that release's command set.
+- The canonical global Codex installation uses skills.sh with an exact
+  ref when its lock identifies this repository. The installer checks
+  the resulting ref, SHA and other skill entries. Native installations
+  download the same tag using git. Avoid concurrent package updates.
+- Both paths print `backup=...` under `~/.agents/backups/`. Existing
+  `env.sh` and `.source-origin` carry forward. Agent rules, vault files
+  and templates are left alone. Refresh agent rules separately if desired.
+  Failures after replacement attempt to restore the old directory and the
+  MemoVault lock entry. After an interruption, inspect `backup/source`
+  and the installed version. Keep a copy of the failed tree before moving
+  the backup back into place. For skills.sh, recover only `skills.memovault`
+  from `backup/lock.json` in the current lock. Verify with `preflight`.
+- For development only, `--no-pull` chooses the newest complete local tree
+  among the installer, recorded origin and cache. `MEMOVAULT_DEV_REPO`
+  explicitly selects a tree. Both options bypass GitHub, cannot be mixed
+  with a release pin and use the legacy native sync and agent injection.
+  Use a separate native installation for development.
 
 ## 9. Uninstall
 

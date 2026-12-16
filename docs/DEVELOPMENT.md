@@ -123,3 +123,7 @@ uses an isolated temp directory.
   Execute (see `AGENTS.md` section 5). Use `[Unreleased]` unless `VERSION`
   also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`. RIPER stays the
   process record; it does not replace the changelog.
+
+Use `scripts/release.sh sync` after editing `VERSION`. Check the release
+section and metadata with `scripts/release.sh check`. The [release
+guide](RELEASE.md) covers verification, publication and recovery.

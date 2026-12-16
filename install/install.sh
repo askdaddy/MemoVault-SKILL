@@ -40,21 +40,23 @@ if ! mm_is_full_tree "${ROOT:-}"; then
 
   _mm_cache="${MEMOVAULT_CACHE_REPO:-$HOME/.cache/memovault/repo}"
   _mm_url="${MEMOVAULT_REPO_URL:-https://github.com/askdaddy/MemoVault-SKILL.git}"
-  _mm_ref="${MEMOVAULT_REF:-main}"
+  _mm_ref="${MEMOVAULT_REF:-}"
+  if [ -z "$_mm_ref" ]; then
+    _mm_latest="$(curl -fsSL --max-time 30 -o /dev/null -w '%{url_effective}' \
+      https://github.com/askdaddy/MemoVault-SKILL/releases/latest)" ||
+      mm_die "cannot resolve the latest release"
+    _mm_ref="${_mm_latest##*/}"
+    [[ "$_mm_ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || mm_die "invalid release tag"
+  fi
 
   if [ -d "$_mm_cache/.git" ]; then
     mm_note "remote: updating $_mm_cache ($_mm_ref)"
-    if git -C "$_mm_cache" fetch --depth 1 origin "$_mm_ref" 2>&1 | sed 's/^/   | /'; then
-      if git -C "$_mm_cache" checkout -q "$_mm_ref" 2>/dev/null \
-        || git -C "$_mm_cache" checkout -q -B "$_mm_ref" FETCH_HEAD 2>/dev/null; then
-        git -C "$_mm_cache" pull --ff-only origin "$_mm_ref" 2>&1 | sed 's/^/   | /' \
-          || mm_note "   warning: git pull failed; continuing with existing cache"
-      else
-        mm_note "   warning: checkout $_mm_ref failed; continuing with existing cache"
-      fi
-    else
-      mm_note "   warning: git fetch failed; continuing with existing cache"
-    fi
+    [ "$(git -C "$_mm_cache" remote get-url origin)" = "$_mm_url" ] ||
+      mm_die "unexpected remote in cache"
+    git -C "$_mm_cache" fetch --depth 1 origin "$_mm_ref" ||
+      mm_die "cannot fetch $_mm_ref"
+    git -C "$_mm_cache" checkout -q --detach FETCH_HEAD ||
+      mm_die "cannot check out $_mm_ref"
   else
     if [ -e "$_mm_cache" ]; then
       mm_die "cache path exists but is not a git repo: $_mm_cache (remove it or set MEMOVAULT_CACHE_REPO)"
@@ -68,6 +70,9 @@ if ! mm_is_full_tree "${ROOT:-}"; then
   mm_is_full_tree "$_mm_cache" \
     || mm_die "remote cache is incomplete after sync: $_mm_cache"
 
+  if [[ "$_mm_ref" == v[0-9]* ]]; then
+    [ "v$(cat "$_mm_cache/VERSION")" = "$_mm_ref" ] || mm_die "tag and VERSION disagree"
+  fi
   mm_note "remote: re-exec $_mm_cache/install/install.sh"
   exec "$_mm_cache/install/install.sh" "$@"
 fi
@@ -106,7 +111,7 @@ One-line (no local clone; requires git):
 Usage:
   install.sh [--source <dir>] [--vault <dir>] [--force] [--dry-run]
              [--source-only] [--register-vault] [--inline] [--verify]
-             [--upgrade]
+             [--upgrade [--version X.Y.Z]]
              [--agent <name> ... | --all]
 
   With no flags, defaults to --all (install source + inject every supported
@@ -123,7 +128,7 @@ Options:
   --agent <name>     inject into one agent (repeatable)
   --all              inject into every supported agent (default when no flags)
   --inline           embed the full SKILL.md instead of a pointer stub
-  --force            overwrite existing stub files
+  --force            overwrite existing stubs, reinstall, or allow a pinned downgrade
   --force-fs         deprecated: ignored (runtime is always shell). Kept for
                      backward-compatible install scripts; prints a warning.
   --dry-run          print actions without writing
@@ -132,19 +137,16 @@ Options:
   --verify           check source, vault, and always-on injection status
                      (no writes). Optional --agent to limit which agents to check;
                      default checks every supported agent. Exit 1 if any check fails.
-  --upgrade          re-sync installed source from the newest full tree among
-                     installer ROOT, .source-origin, and the git cache (or
-                     MEMOVAULT_DEV_REPO). Injection always overwrites stubs.
-                     Version equal/older needs --force (older refuses without it).
-                     Existing env.sh is preserved unless --vault / --reset-env.
-  --no-pull          with --upgrade, skip git pull / cache refresh
+  --upgrade          install the latest stable GitHub Release, keeping configuration
+  --version X.Y.Z    select a published release with --upgrade
+  --no-pull          offline mode using complete local trees (also MEMOVAULT_DEV_REPO)
   --reset-env        rewrite env.sh (default vault ~/.agent-memo-vault, or --vault)
   -h | --help        show this help
 
 Env (remote / curl | bash):
   MEMOVAULT_CACHE_REPO   clone dir (default ~/.cache/memovault/repo)
   MEMOVAULT_REPO_URL     git URL (default github.com/askdaddy/MemoVault-SKILL.git)
-  MEMOVAULT_REF          branch or tag (default main)
+  MEMOVAULT_REF          explicit override (default latest stable release)
 
 Supported agents: claude, pi, codex, opencode, crush, gemini, cline, cursor,
 trae, copilot.
@@ -460,12 +462,9 @@ mm_verify() {
   return 0
 }
 
-# Upgrade: re-sync from newest full tree and re-inject agents.
-mm_upgrade() {
+# Explicit developer and offline mode only.
+mm_local_upgrade() {
   local dev
-  if [ "$NO_PULL" = 1 ]; then
-    MM_RESOLVE_NO_PULL=1
-  fi
   export MM_RESOLVE_SOURCE="$SOURCE"
   export MM_RESOLVE_ROOT="$ROOT"
   dev="$(mm_pick_upgrade_tree)" \
@@ -476,9 +475,8 @@ mm_upgrade() {
   dev_ver="$(mm_version_of "$dev")"
   mm_note "upgrade: installed=$inst_ver picked=$dev_ver"
 
-  if [ -z "$dev_ver" ]; then
-    mm_die "upgrade: picked tree has no VERSION at $dev"
-  fi
+  mm_valid_version "$dev_ver" || mm_die "invalid target VERSION"
+  [ -z "$inst_ver" ] || mm_valid_version "$inst_ver" || mm_die "invalid installed VERSION"
   if [ -z "$inst_ver" ]; then
     mm_note "upgrade: installed has no VERSION; proceeding (first install)"
   else
@@ -501,23 +499,6 @@ mm_upgrade() {
         fi
         ;;
     esac
-  fi
-
-  # Optionally pull from git on the picked tree.
-  if [ "$NO_PULL" = 0 ] && [ -d "$dev/.git" ]; then
-    if command -v git >/dev/null 2>&1; then
-      mm_note "upgrade: git pull in $dev"
-      if [ "$DRY_RUN" = 1 ]; then
-        mm_note "   (dry-run) would run: git -C $dev pull --ff-only"
-      else
-        git -C "$dev" pull --ff-only 2>&1 | sed 's/^/   | /' \
-          || mm_note "   git pull failed or no upstream; continuing with local files"
-        dev_ver="$(mm_version_of "$dev")"
-        mm_note "upgrade: picked version after pull = $dev_ver"
-      fi
-    else
-      mm_note "upgrade: git not found; skipping pull (using local files in $dev)"
-    fi
   fi
 
   ROOT="$dev"
@@ -545,6 +526,7 @@ mm_upgrade() {
 # --- arg parsing -----------------------------------------------------------
 
 NO_PULL=0
+REQUESTED=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) SOURCE="$2"; shift 2 ;;
@@ -564,6 +546,10 @@ while [ $# -gt 0 ]; do
     --stdout) STDOUT_MODE=1; shift ;;
     --verify) DO_VERIFY=1; shift ;;
     --upgrade) DO_UPGRADE=1; shift ;;
+    --version)
+      [ "$#" -ge 2 ] && [ -z "$REQUESTED" ] && mm_valid_version "${2#v}" ||
+        mm_die "expected a single --version X.Y.Z"
+      REQUESTED="${2#v}"; shift 2 ;;
     --no-pull) NO_PULL=1; shift ;;
     --reset-env) RESET_ENV=1; shift ;;
     -h|--help) mm_usage; exit 0 ;;
@@ -571,6 +557,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+[ -z "$REQUESTED" ] || [ "$DO_UPGRADE" = 1 ] || mm_die "--version requires --upgrade"
 HELPER="$SOURCE/scripts/memovault.sh"
 mm_resolve_stable_vault
 
@@ -595,9 +582,16 @@ if [ "$DO_VERIFY" = 1 ]; then
   exit $?
 fi
 
-# Upgrade: re-sync from picked tree and re-inject.
+# Offline development is explicit. Release upgrades keep the current adapters.
 if [ "$DO_UPGRADE" = 1 ]; then
-  mm_upgrade
+  if [ "$NO_PULL" = 1 ] || [ -n "${MEMOVAULT_DEV_REPO:-}" ]; then
+    [ -z "$REQUESTED" ] || mm_die "release pins cannot be mixed with a local source"
+    mm_local_upgrade
+  else
+    . "$HERE/lib/release.sh" || exit 1
+    . "$HERE/lib/upgrade.sh" || exit 1
+    mm_release_upgrade
+  fi
   exit $?
 fi
 

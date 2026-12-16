@@ -1,6 +1,6 @@
 ---
 name: memovault
-version: 0.10.0
+version: 0.11.0
 description: "Sink knowledge into a local Obsidian vault with bash. Use when the user wants to capture, save, record, or sink knowledge, notes, learnings, decisions, meeting takeaways, code snippets, CLI commands, or research into their memo vault / second brain / Obsidian knowledge base; or to create, edit, link, search, classify by domain, promote by heat, distill raw notes, recall ranked context, check vault health, maintain backlinks and skill SOPs, or save reusable shell commands as snippets. Trigger phrases: 记到笔记 / 记一下 / 笔记里记一下 / 沉淀 / 沉淀一下 / 存到 vault / 存一下 / 存档 / 存到知识库 / 知识库 / 备忘录 / 双链 / 回链 / 按领域归档 / 提升热度 / 日记 / 每日笔记 / 记这个命令 / 存成 snippet / remember this / save this / save to vault / save to notes / memo it / note this / capture this / save this command / snippet this / second brain / knowledge base / daily note / backlinks / link this note."
 ---
 
@@ -76,20 +76,23 @@ without Obsidian.
 
 ### Update and upgrade
 
-`preflight` also checks for skill updates: it compares the installed `VERSION`
-against the newest full tree (installer ROOT / `.source-origin` / git cache, or
-`MEMOVAULT_DEV_REPO`). If a newer tree exists, a hint line reads
-`hint: update-available <installed> <dev> (run: memovault upgrade)`. Run:
+`version` and `preflight` work offline. Only an explicit development tree
+(`MEMOVAULT_DEV_REPO`) can produce a local version hint during preflight.
+Check for a published stable GitHub Release only on request. Get user
+approval for installation or rollback.
 
 ```bash
-"$MM" upgrade            # re-sync source + re-inject agents
-"$MM" upgrade --no-pull  # skip git pull / cache refresh
-"$MM" upgrade --force    # re-sync when versions are equal
+"$MM" version
+"$MM" check-update
+"$MM" upgrade --dry-run
+"$MM" upgrade
+"$MM" upgrade --version 0.11.0
 ```
 
-The upgrade delegates to `install.sh --upgrade` (the skill install includes
-`install/`). Existing `env.sh` vault defaults are preserved unless `--vault` /
-`--reset-env`. Vault note content is never modified by upgrade.
+Normal upgrades keep `env.sh`, `.source-origin` and agent rules, back up the
+previous installation and verify the installed helper. A downgrade requires
+an explicit version and `--force`. Use `--no-pull` only for the legacy local
+development workflow. See `docs/INSTALL.md` for dependencies and recovery.
 
 ## 3. Classification scheme (follow exactly)
 
@@ -196,7 +199,7 @@ single shell/filesystem implementation in `scripts/lib/fs.sh`.
 "$MM" ledger:rotate [--keep 5000]      # trim .memovault/ledger.log
 ```
 
-### Optional recall tracing (unreleased, #3)
+### Optional recall tracing (v0.11.0, #3)
 
 Use a fresh, opaque random task ID T and a different attempt A for each
 recall. Both parts use ASCII letters, digits, underscores or hyphens. Pass
@@ -223,7 +226,7 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
-### Miss diagnostics (unreleased, #4)
+### Miss diagnostics (v0.11.0, #4)
 
 Run `"$MM" misses --limit 5` locally for a sensitive, read-only ranking
 (default 10). Only keys with misses appear. A single miss, repeated misses

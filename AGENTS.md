@@ -69,7 +69,9 @@ scripts/
 install/
   install.sh           installer: --agent <x> | --all | --register-vault | --upgrade
   targets.sh           agent -> {path, adapter, kind} mapping
-  lib/resolve.sh       upgrade tree picker (newest complete VERSION)
+  lib/resolve.sh       version comparison and offline tree selection
+  lib/release.sh       stable release and tag resolution
+  lib/upgrade.sh       backup, install, verify and recover
   adapters/<agent>.md  per agent injection stub templates
 templates/
   note.md daily.md moc.md skill.md
@@ -86,7 +88,7 @@ in `scripts/lib/snip.sh`. There is no `cli`
 mode, no Obsidian binary probe, and no GUI launch. `MM_FORCE_FS` is accepted
 for backward compatibility but ignored (the runtime is always shell).
 
-Full surface: `preflight`, `upgrade`, `new`, `append`, `prepend`, `read`,
+Full surface: `version`, `check-update`, `preflight`, `upgrade`, `new`, `append`, `prepend`, `read`,
 `distill`, `daily`, `search`, `recall`, `cite`, `feedback`, `dedupe`, `suggest`,
 `tags`, `by-tag`, `backlinks`, `links`, `orphans`, `unresolved`, `move`,
 `rename`, `promote`, `supersede`, `moc`, `by-heat`, `health`, `stats`, `eval`,
@@ -103,7 +105,7 @@ efficacy). Prefer `summary=`, `recall_hit_rate`, token-n hit rates,
 hints `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
 `high_kind_other`.
 `cite_rate` and `recapture_dup` remain with their original formulas (deprecated).
-Installed agents pick up protocol text from `_protocol.md` only after `upgrade`.
+Stable upgrades preserve agent configuration. Rerun the adapter installer to refresh embedded protocol text.
 
 `preflight` prints a single machine readable line:
 
@@ -162,5 +164,6 @@ Rules:
 - Install guide: `docs/INSTALL.md`
 - Process record and spec history: `docs/RIPER.md`
 - Vault self-check reports (Chinese; format spec): `docs/health-reports/`
+- Release guide and checks: `docs/RELEASE.md` and `scripts/release.sh`
 - Release log (mandatory for every agent change): `CHANGELOG.md`
 - Approved specs and plans: `docs/superpowers/`

@@ -21,77 +21,18 @@ mm_resolve_root() {
   printf '%s' "$(cd "$(dirname "$src")" && pwd)"
 }
 
-# Fallback version helpers when install/lib/resolve.sh is not yet installed.
-mm_version_of() {
-  local dir="$1"
-  [ -f "$dir/VERSION" ] && { cat "$dir/VERSION" 2>/dev/null | tr -d '[:space:]'; return; }
-  printf ''
-}
-
-mm_vercmp() {
-  local a="$1" b="$2"
-  [ "$a" = "$b" ] && { printf 'equal'; return; }
-  local IFS='.'
-  # shellcheck disable=SC2086
-  set -- $a $b
-  local a1="${1:-0}" a2="${2:-0}" a3="${3:-0}" b1="${4:-0}" b2="${5:-0}" b3="${6:-0}"
-  if [ "$a1" -gt "$b1" ] 2>/dev/null; then printf 'newer'; return; fi
-  if [ "$a1" -lt "$b1" ] 2>/dev/null; then printf 'older'; return; fi
-  if [ "$a2" -gt "$b2" ] 2>/dev/null; then printf 'newer'; return; fi
-  if [ "$a2" -lt "$b2" ] 2>/dev/null; then printf 'older'; return; fi
-  if [ "$a3" -gt "$b3" ] 2>/dev/null; then printf 'newer'; return; fi
-  if [ "$a3" -lt "$b3" ] 2>/dev/null; then printf 'older'; return; fi
-  printf 'equal'
-}
-
-mm_resolve_dev_repo() {
-  local p
-  p="${MEMOVAULT_DEV_REPO:-}"
-  [ -n "$p" ] && [ -d "$p" ] && { printf '%s' "$p"; return 0; }
-  if [ -f "$MM_SOURCE/.source-origin" ]; then
-    p="$(cat "$MM_SOURCE/.source-origin" 2>/dev/null | tr -d '[:space:]')"
-    [ -n "$p" ] && [ -d "$p" ] && { printf '%s' "$p"; return 0; }
-  fi
-  if [ -f "$MM_SOURCE/VERSION" ]; then
-    printf '%s' "$MM_SOURCE"
-    return 0
-  fi
-  return 1
-}
-
-mm_check_update() {
-  local dev inst_ver dev_ver rel
-  if type mm_pick_upgrade_tree >/dev/null 2>&1; then
-    export MM_RESOLVE_SOURCE="$MM_SOURCE"
-    export MM_RESOLVE_ROOT=""
-    MM_RESOLVE_NO_PULL=1
-    export MM_RESOLVE_NO_PULL
-    # Quiet pick: temporarily stub mm_note
-    mm_note() { :; }
-    dev="$(mm_pick_upgrade_tree 2>/dev/null)" || { unset -f mm_note 2>/dev/null; return 1; }
-    unset -f mm_note 2>/dev/null || true
-  else
-    dev="$(mm_resolve_dev_repo 2>/dev/null)" || return 1
-  fi
-  [ -f "$dev/VERSION" ] || return 1
-  inst_ver="$(mm_version_of "$MM_SOURCE")"
-  dev_ver="$(mm_version_of "$dev")"
-  [ -n "$inst_ver" ] && [ -n "$dev_ver" ] || return 1
-  rel="$(mm_vercmp "$dev_ver" "$inst_ver")"
-  [ "$rel" = newer ] || return 1
-  printf 'update-available %s %s' "$inst_ver" "$dev_ver"
-  return 0
-}
-
 # --- environment ----------------------------------------------------------
 
 MM_ROOT="$(mm_resolve_root)"
 MM_SOURCE="$(cd "$MM_ROOT/.." && pwd)"            # skill source dir
 
-# Prefer shared resolve helpers once install/ is present (0.7.1+).
+# Release utilities are optional for legacy minimal copies.
 if [ -f "$MM_SOURCE/install/lib/resolve.sh" ]; then
   # shellcheck source=/dev/null
   . "$MM_SOURCE/install/lib/resolve.sh"
+fi
+if [ -f "$MM_SOURCE/install/lib/release.sh" ]; then
+  . "$MM_SOURCE/install/lib/release.sh"
 fi
 
 # Source runtime config (vault path) so it applies to every caller.
@@ -134,10 +75,22 @@ mm_preflight() {
   local search; search="$(mm_detect_search)"
   printf 'runtime=shell mode=fs vault=%s search=%s forced=0\n' "$MM_VAULT" "$search"
   printf 'source=%s\n' "$MM_SOURCE"
-  local upd
-  if upd="$(mm_check_update 2>/dev/null)"; then
-    printf 'hint: %s (run: memovault upgrade)\n' "$upd" >&2
+  # Local development hints are opt-in. No GitHub or cache access here.
+  if [ -n "${MEMOVAULT_DEV_REPO:-}" ] && type mm_vercmp >/dev/null 2>&1; then
+    local installed dev
+    installed="$(mm_version_of "$MM_SOURCE")"
+    dev="$(mm_version_of "$MEMOVAULT_DEV_REPO")"
+    if [ "$(mm_vercmp "$dev" "$installed")" = newer ]; then
+      printf 'hint: update-available %s %s (development tree)\n' "$installed" "$dev" >&2
+    fi
   fi
+}
+
+mm_version() {
+  local v
+  v="$(cat "$MM_SOURCE/VERSION")" || return 1
+  mm_valid_version "$v" || mm_die "invalid VERSION"
+  printf '%s\n' "$v"
 }
 
 # A trace identifies one attempt within a caller-managed task.
@@ -218,7 +171,7 @@ mm_cmd_upgrade() {
       installer="$MM_SOURCE/install/install.sh"
     elif [ -f "$MM_SOURCE/.source-origin" ]; then
       local origin
-      origin="$(cat "$MM_SOURCE/.source-origin" 2>/dev/null | tr -d '[:space:]')"
+      origin="$(cat "$MM_SOURCE/.source-origin" 2>/dev/null)"
       [ -n "$origin" ] && [ -f "$origin/install/install.sh" ] \
         && installer="$origin/install/install.sh"
     fi
@@ -226,8 +179,10 @@ mm_cmd_upgrade() {
   if [ -z "$installer" ] || [ ! -f "$installer" ]; then
     mm_die "upgrade: installer not found (re-run curl|bash install or ./install/install.sh --upgrade from a checkout)"
   fi
-  chmod +x "$installer" 2>/dev/null || true
-  exec "$installer" --upgrade "$@"
+  if [ -z "${MEMOVAULT_SOURCE:-}" ] && [ ! -e "$MM_SOURCE/.git" ]; then
+    export MEMOVAULT_SOURCE="$MM_SOURCE"
+  fi
+  exec bash "$installer" --upgrade "$@"
 }
 
 mm_usage() {
@@ -236,8 +191,11 @@ memovault - sink knowledge into the local memo vault.
 
 Resolve:
   preflight                     show runtime (shell/fs), vault, search backend
-  upgrade                       re-sync from newest full tree; re-inject agents
-                                (delegates to install.sh --upgrade)
+  version | --version           print installed VERSION (offline)
+  check-update                  check the latest stable GitHub Release and tag
+  upgrade [--version X.Y.Z] [--dry-run] [--force]
+                                install a stable release, preserving configuration
+  upgrade --no-pull             use local sources without networking
 
 Capture / edit:
   new <domain> <title> [--tags a,b] [--kind atom] [--body "text"]
@@ -300,6 +258,12 @@ main() {
   shift
 
   case "$sub" in
+    version|--version)
+      [ "$#" = 0 ] || mm_die "usage: version"
+      mm_version ;;
+    check-update)
+      [ "$#" = 0 ] || mm_die "usage: check-update"
+      mm_release_target "$(mm_version)" "" ;;
     preflight)    mm_preflight ;;
     upgrade)      mm_cmd_upgrade "$@" ;;
     new)          mm_cmd_new "$@" ;;

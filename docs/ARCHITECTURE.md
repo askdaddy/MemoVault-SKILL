@@ -86,9 +86,8 @@ line do not break. They remain in 0.7.x and may be removed in a future minor
 version. `search` is `rg` if `command -v rg` succeeds, otherwise `grep`. There is
 no `bin=` or `app=` field anymore: the helper does not locate or probe Obsidian.
 
-If the installed `VERSION` is older than the dev repo `VERSION`, `preflight`
-also prints a `hint: update-available <installed> <dev> (run: memovault
-upgrade)` line to stderr.
+Only `MEMOVAULT_DEV_REPO` enables an offline hint for a newer local version.
+Preflight never queries GitHub.
 
 ## 5. Operation mapping
 
@@ -101,7 +100,9 @@ no second runtime column; the table is single-track.
 | Subcommand | Implementation |
 |---|---|
 | `preflight` | print `runtime=shell` line + source; optional update hint |
-| `upgrade` | exec `install.sh --upgrade` (newest complete tree) |
+| `version` | read the local `VERSION` |
+| `check-update` | resolve the latest stable Release and tag |
+| `upgrade` | exec `install.sh --upgrade` |
 | `new` | heredoc write with frontmatter under `brain/<domain>/` |
 | `append` | `cat >>` after the last line |
 | `prepend` | insert after frontmatter via awk |
@@ -195,39 +196,18 @@ The resulting file is plain markdown that humans can also open in Obsidian.
 - Destructive subcommands (`delete`) are intentionally absent from the public
   surface; removal is left to the user / Obsidian trash when browsing.
 
-## 9. Upgrade flow (self-update)
+## 9. Upgrade flow
 
-The skill can update itself from its dev repo without a remote registry. The
-upgrade re-syncs the skill source under `~/.agents/skills/memovault/` from the
-dev repo and re-injects every agent stub. Vault data (`$AGENT_MEMO_VAULT`) is
-never touched.
+`install/lib/resolve.sh` compares canonical version components as decimal
+strings. `install/lib/release.sh` resolves GitHub's latest or exact published
+Release, rejects drafts and prereleases, and resolves its tag through git.
+Lookup failure stops the operation. A local checkout is an explicit opt-in.
 
-### Version source resolution
-
-Upgrade picks the **newest complete tree** (strategy B):
-
-1. `MEMOVAULT_DEV_REPO` if set and `mm_is_full_tree`.
-2. Else refresh `~/.cache/memovault/repo` best-effort, then choose the newest
-   `VERSION` among installer `ROOT`, `$SOURCE/.source-origin`, and the cache.
-   Ties: ROOT > origin > cache.
-
-Helpers live in `install/lib/resolve.sh` (copied into the skill install). The
-helper `upgrade` subcommand locates `install/install.sh` under the skill,
-`.source-origin`, or the cache, then `exec`s `--upgrade`.
-
-Version gate (`mm_vercmp`): newer → upgrade; equal → need `--force`; older →
-refuse unless `--force`.
-
-`env.sh`: preserved on upgrade unless `--vault` / `--reset-env`. Ambient
-`AGENT_MEMO_VAULT` is not baked into `env.sh` during upgrade.
-
-### Flow
-
-1. Pick upgrade tree (above); log `upgrade: picked=...`.
-2. Compare versions; apply the gate.
-3. Optional `git pull` on the picked tree (`--no-pull` skips).
-4. Re-run `mm_install_source` (includes `install/`) + scaffold + conditional
-   `mm_write_env` + agent injection with `FORCE=1`.
+`install/lib/upgrade.sh` verifies native downloads against the resolved
+commit or delegates to skills.sh and verifies its global lock. Both paths
+preserve runtime configuration and test preflight with an isolated vault.
+The installer retains a backup for recovery. See [Install](INSTALL.md)
+and the [release procedure](RELEASE.md).
 
 ## 10. Layered memory (protocol)
 
@@ -249,7 +229,7 @@ default path; vector search stays reserved (section 11 / DEVELOPMENT.md).
 - New agents: add an entry to `install/targets.sh` and a stub in
   `install/adapters/`. See `DEVELOPMENT.md` and `INSTALL.md`.
 
-## Recall attribution (unreleased, #3)
+## Recall attribution (v0.11.0, #3)
 
 The optional trace prefix follows `ts` and `event` before free text.
 `trace_v=1 trace=T.A` is followed by `paths=` (comma-separated hexadecimal
@@ -277,7 +257,7 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
-## Miss diagnostics (unreleased, #4)
+## Miss diagnostics (v0.11.0, #4)
 
 Every public recall keeps q and adds `qv=1 key=<hex> parent=<id-or-dash>`
 before q. The key encodes the token bytes joined by single spaces, keeping

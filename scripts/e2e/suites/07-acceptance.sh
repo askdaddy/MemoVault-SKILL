@@ -93,12 +93,9 @@ fi
 # install --verify without templates dir
 tmpv="$(mktemp -d)/novault"
 mkdir -p "$tmpv/brain"
-# Point verify at tmp vault by running install.sh in a subshell with env
-# install.sh uses VAULT from AGENT_MEMO_VAULT / defaults — exercise helper path:
-# Use install.sh --verify with AGENT_MEMO_VAULT=$tmpv and existing SOURCE
+# Pass the temporary vault explicitly. Ambient values do not override env.sh.
 ver_out="$(
-  AGENT_MEMO_VAULT="$tmpv" \
-  "$E2E_REPO/install/install.sh" --verify --agent cursor 2>&1 || true
+  "$E2E_REPO/install/install.sh" --verify --vault "$tmpv" --agent cursor 2>&1 || true
 )"
 case "$ver_out" in
   *"FAIL vault"*templates*) e2e_fail "verify does not require templates ($E2E_PHASE)" "out=$ver_out" ;;

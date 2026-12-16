@@ -1231,3 +1231,22 @@ mode so distill provenance closes the loop.
 - Execute shares the trace aggregation across health, stats and local ranking.
 - Review checks the 9-miss example, privacy, compatibility and platform
   regressions. The independent verification record belongs to #4.
+
+## 2026-12-16 | Stable releases and upgrades for v0.11.0
+
+- Research found that local source selection could track unpublished
+  commits and bypass a global skills.sh lock. The previous release and
+  the merged changes for #3 and #4 provide the comparison baseline.
+- Innovate compared tracking main, choosing a local tree and pinning the
+  published GitHub tag. A stable tag gives a reproducible target. Explicit
+  offline development remains available.
+- Plan approved version synchronization, stable checks and protected
+  upgrades, verification of the merged commit on both platforms, publication
+  and a separate global install. Keep vault notes and agent settings intact.
+- Execute added the release commands, upgrade transport, backup and recovery,
+  plus release and installation documentation. The metadata change includes
+  the previous health archive and #3 and #4 in the changelog.
+- Review covers invalid versions, release lookup errors, moved tags, offline
+  preflight, downgrade safeguards, recovery and preservation of configuration.
+  The remote commit, E2E counts and evaluation summary belong in the Release
+  after both gates pass. See [Release guide](RELEASE.md).

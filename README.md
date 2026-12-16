@@ -11,7 +11,7 @@ same vault in Obsidian for browsing.
 | | |
 |---|---|
 | Skill name | `memovault` |
-| Version | `0.10.0` (see `VERSION`) |
+| Version | `0.11.0` (see `VERSION`) |
 | Skill source (after install) | `~/.agents/skills/memovault/` |
 | Knowledge vault | `~/.agent-memo-vault/` |
 | Vault override | `AGENT_MEMO_VAULT` |
@@ -63,6 +63,21 @@ native `.ps1` implementation is provided or maintained.
 
 ## Quick start
 
+For a **fresh global Codex install** with [skills.sh](https://skills.sh),
+select just MemoVault at the published tag. For an existing installation,
+follow [Upgrade](docs/INSTALL.md#8-upgrade) to preserve local settings.
+
+```bash
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.0' --skill memovault -g -a codex -y --no-config --no-telemetry
+MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
+"$MM" version
+"$MM" preflight
+"$MM" check-update
+"$MM" upgrade --dry-run
+```
+
+The native installer also sets up the vault and agent rules.
+
 ```bash
 # One-line install (requires git); no flags => install source + all agents
 curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
@@ -78,7 +93,7 @@ Useful variants:
 ```bash
 ./install/install.sh --agent cursor
 # or: curl .../install/install.sh | bash -s -- --agent cursor
-./install/install.sh --upgrade          # re-sync from origin repo + re-inject agents
+./install/install.sh --upgrade          # latest stable release, keep local settings
 ```
 
 `--force-fs` is accepted for backward compatibility but is a no-op: the runtime
@@ -119,10 +134,10 @@ Injected adapters tell agents to:
    health / efficacy / before-after. Read `summary=` first. Prefer hints
    `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
    `high_kind_other`.
-   `cite_rate` is deprecated. Confirm before any rewrite. Installed adapters
-   pick up this text only after `upgrade`.
+   `cite_rate` is deprecated. Confirm before any rewrite. To refresh embedded protocol text,
+   rerun the adapter installer separately.
 
-### Optional recall tracing (unreleased, #3)
+### Optional recall tracing (v0.11.0, #3)
 
 Use a fresh, opaque random task ID T and a different attempt A for each
 recall. Both parts use ASCII letters, digits, underscores or hyphens. Pass
@@ -149,7 +164,7 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
-### Miss diagnostics (unreleased, #4)
+### Miss diagnostics (v0.11.0, #4)
 
 Run `"$MM" misses --limit 5` locally for a sensitive, read-only ranking
 (default 10). Only keys with misses appear. A single miss, repeated misses
@@ -192,6 +207,7 @@ supersedes the 2026-08-03 dual-mode gate).
 | `AGENTS.md` | Project charter and naming contract |
 | `SKILL.md` | Agent-facing skill definition (source of truth) |
 | `CHANGELOG.md` | Human-facing release log |
+| [Release guide](docs/RELEASE.md) | Version checks, verification and publishing |
 | `docs/INSTALL.md` | Install, verify, upgrade, uninstall |
 | `docs/ARCHITECTURE.md` | Single shell layer and data flow |
 | `docs/CLASSIFICATION.md` | Domain, heat, and memory kinds |

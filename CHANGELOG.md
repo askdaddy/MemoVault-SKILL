@@ -13,7 +13,21 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
+### Changed
+
+- Default upgrades now follow published stable GitHub Releases. Verify the
+  selected tag and commit, keep the vault settings and agent configuration,
+  and back up the previous installation for recovery. Global skills.sh
+  installs use a pinned ref and verify the lock. Local trees remain opt-in.
+
 ### Added
+
+- Add offline `version`, explicit `check-update`, preview and version-pinned
+  upgrades. Document global installation, recovery and the maintainer release
+  workflow. Check version metadata and gate publication on macOS and Linux
+  E2E and an unchanged 20-case evaluation at the remote main commit.
 
 - Report repeated misses and direct follow-ups separately from the existing
   capture heuristic. The local `misses` command shows opt-in query details.

@@ -13,53 +13,43 @@ mm_is_full_tree() {
     && [ -f "$r/scripts/memovault.sh" ]
 }
 
-# Print VERSION contents (trimmed) or empty.
+# Print VERSION contents or empty.
 mm_version_of() {
   local dir="$1"
-  [ -f "$dir/VERSION" ] && { cat "$dir/VERSION" 2>/dev/null | tr -d '[:space:]'; return; }
+  [ -f "$dir/VERSION" ] && { cat "$dir/VERSION" 2>/dev/null; return; }
   printf ''
 }
 
-# Compare two dotted versions. Print newer|equal|older (relation of a vs b).
-mm_vercmp() {
-  local a="$1" b="$2"
-  if [ "$a" = "$b" ]; then printf 'equal'; return; fi
-  local IFS='.'
-  # shellcheck disable=SC2086
-  set -- $a $b
-  local a1="${1:-0}" a2="${2:-0}" a3="${3:-0}" b1="${4:-0}" b2="${5:-0}" b3="${6:-0}"
-  if [ "$a1" -gt "$b1" ] 2>/dev/null; then printf 'newer'; return; fi
-  if [ "$a1" -lt "$b1" ] 2>/dev/null; then printf 'older'; return; fi
-  if [ "$a2" -gt "$b2" ] 2>/dev/null; then printf 'newer'; return; fi
-  if [ "$a2" -lt "$b2" ] 2>/dev/null; then printf 'older'; return; fi
-  if [ "$a3" -gt "$b3" ] 2>/dev/null; then printf 'newer'; return; fi
-  if [ "$a3" -lt "$b3" ] 2>/dev/null; then printf 'older'; return; fi
-  printf 'equal'
+# Canonical SemVer core only. Compare decimal strings without octal parsing
+# or signed integer overflow on very large components.
+mm_valid_version() {
+  local LC_ALL=C re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+  [[ "$1" =~ $re ]]
 }
 
-# Cache path used for curl|bash / upgrade refresh.
+mm_vercmp() {
+  local a="$1" b="$2" x y LC_ALL=C
+  mm_valid_version "$a" && mm_valid_version "$b" || return 1
+  while [ "$a" != "$b" ]; do
+    x="${a%%.*}"
+    y="${b%%.*}"
+    if [ "$x" != "$y" ]; then
+      if [ "${#x}" -gt "${#y}" ] || { [ "${#x}" = "${#y}" ] && [[ "$x" > "$y" ]]; }; then
+        printf newer
+      else
+        printf older
+      fi
+      return 0
+    fi
+    a="${a#*.}"
+    b="${b#*.}"
+  done
+  printf equal
+}
+
+# Cache path used for curl|bash and offline upgrades.
 mm_cache_repo_path() {
   printf '%s' "${MEMOVAULT_CACHE_REPO:-$HOME/.cache/memovault/repo}"
-}
-
-# Best-effort update of the git cache. Never fails the caller.
-# Optional: MM_RESOLVE_NO_PULL=1 to skip.
-mm_refresh_cache_best_effort() {
-  local cache ref
-  [ "${MM_RESOLVE_NO_PULL:-0}" = 1 ] && return 0
-  cache="$(mm_cache_repo_path)"
-  ref="${MEMOVAULT_REF:-main}"
-  [ -d "$cache/.git" ] || return 0
-  command -v git >/dev/null 2>&1 || return 0
-  if type mm_note >/dev/null 2>&1; then
-    mm_note "upgrade: refreshing cache $cache ($ref)"
-  else
-    printf 'upgrade: refreshing cache %s (%s)\n' "$cache" "$ref" >&2
-  fi
-  git -C "$cache" fetch --depth 1 origin "$ref" >/dev/null 2>&1 || return 0
-  git -C "$cache" checkout -q "$ref" 2>/dev/null \
-    || git -C "$cache" checkout -q -B "$ref" FETCH_HEAD 2>/dev/null || true
-  git -C "$cache" pull --ff-only origin "$ref" >/dev/null 2>&1 || true
 }
 
 # Read default vault path baked into env.sh (${AGENT_MEMO_VAULT:-PATH}).
@@ -90,7 +80,6 @@ mm_read_env_vault_default() {
 # Env:
 #   MM_RESOLVE_SOURCE  installed skill dir (required for origin)
 #   MM_RESOLVE_ROOT    current installer ROOT (optional)
-#   MM_RESOLVE_NO_PULL=1 skip cache refresh
 #   MEMOVAULT_DEV_REPO forces pick when it is a full tree
 # Prints absolute path on stdout. Returns 1 if none.
 mm_pick_upgrade_tree() {
@@ -99,19 +88,18 @@ mm_pick_upgrade_tree() {
   local v rel rank path
 
   p="${MEMOVAULT_DEV_REPO:-}"
-  if [ -n "$p" ] && [ -d "$p" ]; then
+  if [ -n "$p" ]; then
     if mm_is_full_tree "$p"; then
       printf 'upgrade: picked=%s ver=%s (forced MEMOVAULT_DEV_REPO)\n' "$p" "$(mm_version_of "$p")" >&2
       printf '%s' "$p"
       return 0
     fi
+    return 1
   fi
-
-  mm_refresh_cache_best_effort
 
   origin=""
   if [ -n "$source" ] && [ -f "$source/.source-origin" ]; then
-    origin="$(cat "$source/.source-origin" 2>/dev/null | tr -d '[:space:]')"
+    origin="$(cat "$source/.source-origin" 2>/dev/null)"
   fi
   cache="$(mm_cache_repo_path)"
 
@@ -139,7 +127,7 @@ mm_pick_upgrade_tree() {
   for path in "$@"; do
     [ -n "$path" ] || continue
     v="$(mm_version_of "$path")"
-    [ -n "$v" ] || continue
+    mm_valid_version "$v" || continue
     rank=1
     [ "$path" = "$cache" ] && rank=1
     [ -n "$origin" ] && [ "$path" = "$origin" ] && rank=2
@@ -179,7 +167,7 @@ mm_find_installer() {
     return 0
   fi
   if [ -f "$source/.source-origin" ]; then
-    origin="$(cat "$source/.source-origin" 2>/dev/null | tr -d '[:space:]')"
+    origin="$(cat "$source/.source-origin" 2>/dev/null)"
     if [ -n "$origin" ] && [ -f "$origin/install/install.sh" ]; then
       printf '%s' "$origin/install/install.sh"
       return 0

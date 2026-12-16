@@ -10,7 +10,7 @@ markdown 读写 vault 目录下同一批文件。人可以另外用 Obsidian 桌
 | | |
 |---|---|
 | Skill 名 | `memovault` |
-| 版本 | `0.10.0`（见 `VERSION`） |
+| 版本 | `0.11.0`（见 `VERSION`） |
 | 安装后 skill 源 | `~/.agents/skills/memovault/` |
 | 知识库 vault | `~/.agent-memo-vault/` |
 | Vault 覆盖变量 | `AGENT_MEMO_VAULT` |
@@ -57,6 +57,21 @@ Windows 仅通过 WSL2 支持。装好 WSL2 后，在 WSL shell 里跑同一套 
 
 ## 快速开始
 
+首次通过 [skills.sh](https://skills.sh) 全局安装到 Codex 时，指定正式标签和技能名。
+已有安装请按[升级说明](docs/INSTALL.md#8-upgrade)操作，以保留本机配置。
+
+```bash
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.0' --skill memovault -g -a codex -y --no-config --no-telemetry
+MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
+"$MM" version
+"$MM" preflight
+"$MM" check-update
+"$MM" upgrade --dry-run
+```
+
+确认后运行 `"$MM" upgrade` 升级到最新稳定版，或用 `--version 0.11.0` 指定版本。
+维护者见[发版流程](docs/RELEASE.md)。需要初始化笔记库和注入规则时，可使用原生安装器。
+
 ```bash
 # 一行安装（需要 git）；无参数 = 安装 skill 源并注入全部 agent
 curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
@@ -72,7 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/insta
 ```bash
 ./install/install.sh --agent cursor
 # 或: curl .../install/install.sh | bash -s -- --agent cursor
-./install/install.sh --upgrade          # 从源仓库再同步并重新注入 agents
+./install/install.sh --upgrade          # 升级到最新稳定版，保留本机配置
 ```
 
 `--force-fs` 为兼容旧脚本保留，但已是 no-op：运行时永远为 shell，没有可强制
@@ -108,9 +123,9 @@ Agent 侧契约以 `SKILL.md` 为准。
 5. **健康度 / 功效**：适时 `health`。先读 `summary=`。优先响应
    `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
    `high_kind_other`；`cite_rate` 已 deprecated。
-   不静默改库。已安装 adapter 需 `upgrade` 后才会吃到新协议话术。
+   不静默改库。如需更新内嵌协议，单独运行对应 agent 的安装命令。
 
-### 可选的召回关联（未发布，#3）
+### 可选的召回关联（v0.11.0，#3）
 
 每个任务使用新的随机标识 T，每次召回分配新的 A。两段仅使用 ASCII 字母、数字、下划线或短横线。
 例如 `recall --trace k72x.1 "travel dates"` 后，在 `read` 或 `cite` 的返回路径后加 `--trace k72x.1`。
@@ -122,7 +137,7 @@ Agent 侧契约以 `SKILL.md` 为准。
 分母为零显示 -1。旧 `use_rate` 仍按引用事件数除以全部召回数。漏传、重用或错传标识会影响归因，
 缺少后续记录不能说明知识无用。
 
-### 未命中诊断（未发布，#4）
+### 未命中诊断（v0.11.0，#4）
 
 用 `"$MM" misses --limit 5` 在本机查看排行，默认最多 10 个键。明细包含查询，禁止直接贴入共享报告。
 单次未命中、持续未命中、既命中又未命中分开显示。旧键将空格替换为下划线，新键保留词边界。

@@ -46,7 +46,7 @@ trap 'e2e_teardown' EXIT
 if ! bash -n "$E2E_MM"; then
   e2e_fail "bash -n memovault.sh" "parse error"
 fi
-for f in "$E2E_REPO"/scripts/lib/*.sh "$HERE"/lib/*.sh; do
+for f in "$E2E_REPO"/scripts/lib/*.sh "$HERE"/lib/*.sh "$E2E_REPO"/install/{install,lib/*}.sh "$HERE"/suites/*.sh; do
   [ -f "$f" ] || continue
   if ! bash -n "$f"; then
     e2e_fail "bash -n $(basename "$f")" "parse error"
@@ -56,7 +56,7 @@ SYNTAX_FAILS=$E2E_FAIL
 
 run_suites() {
   local s
-  for s in 01-preflight 02-capture 03-retrieve 04-graph 05-organize 06-obs 07-acceptance 08-forward 09-upgrade 10-snip 11-trace 12-misses; do
+  for s in 01-preflight 02-capture 03-retrieve 04-graph 05-organize 06-obs 07-acceptance 08-forward 09-upgrade 10-snip 11-trace 12-misses 13-release; do
     if [ -f "$HERE/suites/${s}.sh" ]; then
       # shellcheck disable=SC1090
       E2E_PHASE=shell . "$HERE/suites/${s}.sh"

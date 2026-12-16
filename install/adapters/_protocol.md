@@ -26,6 +26,13 @@ At the start of answering a user request, before you respond:
   then `search`. If still nothing, skip silently. Do not narrate
   "nothing found".
 
+- Optional tracing on supporting helpers only. Supply `--trace T.A` with a
+  fresh opaque random task ID T and a new A per recall (ASCII letters,
+  digits, underscores or hyphens). Reuse the exact pair after the returned
+  path on read or cite, including direct citation of a useful snippet.
+  Omit it for unknown sources. Missing or conflicting evidence cannot
+  establish use. Never add calls to improve metrics.
+
 ### 2. Capture - semi-automatic, on durable knowledge
 
 When the turn produced reusable knowledge (a decision, a fix or lesson, a

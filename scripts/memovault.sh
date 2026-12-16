@@ -140,6 +140,26 @@ mm_preflight() {
   fi
 }
 
+# A trace identifies one attempt within a caller-managed task.
+mm_set_trace() {
+  local LC_ALL=C pattern='^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+  [ -z "$trace" ] && [[ "$1" =~ $pattern ]] || mm_die "expected one --trace T.A"
+  trace="$1"
+}
+
+mm_cmd_access() {
+  local action="$1" ref="${2:-}" trace=""
+  if [ "$#" -gt 2 ]; then
+    [ "$#" -eq 4 ] && [ "$3" = --trace ] || mm_die "usage: $action <ref> [--trace T.A]"
+    mm_set_trace "$4"
+  fi
+  if [ "$action" = read ]; then
+    mmfs_read "$ref" "$trace"
+  else
+    mm_obs_cite "$ref" "$trace"
+  fi
+}
+
 # --- subcommand handlers --------------------------------------------------
 
 mm_cmd_new() {
@@ -192,7 +212,7 @@ Capture / edit:
   new <domain> <title> [--tags a,b] [--kind atom] [--body "text"]
   append <note> "<markdown>"
   prepend <note> "<markdown>"   (inserted after frontmatter)
-  read <note>
+  read <note> [--trace T.A]
   distill <raw> <domain> <title> [--kind atom|scenario]
   supersede <old> <new>         mark old superseded by new
   daily                         (legacy) show today's daily note
@@ -206,9 +226,11 @@ Retrieve:
   snip search "<query>" [--tag t] [--limit N]
   snip get "<desc>" [--set name=value]
   snip rm "<desc>" --yes
-  recall <query> [--limit N] [--no-graph] [--include-superseded]
+  recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
                                 flags may precede <query>
-  cite <title>                  record that a note was used in an answer
+  cite <ref> [--trace T.A]      record use, optionally tied to a recall
+  Trace IDs use a fresh task T and an attempt A (ASCII letters, digits, _ or -).
+  Reuse T.A with a returned path for read or cite. Each new recall needs a new A.
   feedback <title> +1|-1        explicit reinforce signal (ledger only)
   dedupe <query-or-title>       near-duplicate candidates
   suggest                       promote/dedupe suggestions (no mutations)
@@ -249,7 +271,7 @@ main() {
     new)          mm_cmd_new "$@" ;;
     append)       mmfs_append "${1:-}" "${2:-}" ;;
     prepend)      mmfs_prepend "${1:-}" "${2:-}" ;;
-    read)         mmfs_read "${1:-}" ;;
+    read)         mm_cmd_access read "$@" ;;
     distill)      mmfs_distill "$@" ;;
     supersede)    mmfs_supersede "${1:-}" "${2:-}" ;;
     daily)        mmfs_daily ;;
@@ -257,7 +279,7 @@ main() {
     search)       MM_SEARCH_OBS=1 mmfs_search "$@" ;;
     snip|snippet) mm_snip_main "$@" ;;
     recall)       mmfs_recall "$@" ;;
-    cite)         mm_obs_cite "${1:-}" ;;
+    cite)         mm_cmd_access cite "$@" ;;
     feedback)     mm_obs_feedback "${1:-}" "${2:-}" ;;
     dedupe)       mmfs_dedupe "$@" ;;
     suggest)      mm_obs_suggest ;;

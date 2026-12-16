@@ -288,8 +288,8 @@ mmfs_read() {
   [ -n "$t" ] || t="$(basename "$file" .md)"
   k="$(mmfs_get_prop "$file" kind)"
   [ -n "$k" ] || k="-"
-  mm_obs_log "event=read" "title=$t" "kind=$k"
-  cat "$file"
+  cat "$file" || return $?
+  mm_obs_access read "$ref" "$file" "$t" "$k" "${2:-}"
 }
 
 mmfs_daily_path() {
@@ -545,15 +545,28 @@ mmfs_query_tokens() {
 # ranked by how many tokens hit, then existing RRF + heat/kind.
 # Flags may appear before or after the query. Unknown --* is an error so
 # `recall --limit 5 tokens` cannot log q=--limit.
-# Flags: --limit N --no-graph --include-superseded
+# Flags: --limit N --no-graph --include-superseded --trace T.A
 # Lines: path=... title=... kind=... heat=... snippet=...
 mmfs_recall() { mmfs_recall_ranked 0 "$@"; }
+
+mmfs_log_recall() {
+  local trace="$1" ranked="$2" path paths=""
+  shift 2
+  if [ -n "$trace" ]; then
+    while IFS=$'\t' read -r _ _ _ _ path _; do
+      [ -n "$path" ] || continue
+      paths="${paths}${paths:+,}$(printf '%s' "$path" | mm_obs_hex)"
+    done <<< "$ranked"
+    set -- "trace_v=1" "trace=$trace" "paths=$paths" "$@"
+  fi
+  mm_obs_log event=recall "$@"
+}
 
 # Evaluation uses the same ranking with structured output and no vault writes.
 mmfs_recall_ranked() {
   local eval_output="$1"
   shift
-  local q="" limit=5 use_graph=1 include_superseded=0
+  local q="" limit=5 use_graph=1 include_superseded=0 trace=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --limit)
@@ -561,6 +574,7 @@ mmfs_recall_ranked() {
         limit="$2"
         shift 2
         ;;
+      --trace) mm_set_trace "${2:-}"; shift 2 ;;
       --no-graph) use_graph=0; shift ;;
       --include-superseded) include_superseded=1; shift ;;
       --*) mm_die "recall: unknown flag $1" ;;
@@ -574,7 +588,7 @@ mmfs_recall_ranked() {
         ;;
     esac
   done
-  [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded]"
+  [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]"
   [ "$eval_output" = 1 ] || mmfs_ensure_vault
   [ -d "$MM_VAULT/brain" ] || return 0
 
@@ -665,7 +679,7 @@ mmfs_recall_ranked() {
     done < "$tmpa"
   fi
   if [ ! -s "$tmpa" ]; then
-    [ "$eval_output" = 1 ] || mm_obs_log "event=recall" "q=$q_tok" "token_n=$token_n" "hits=0" "top="
+    [ "$eval_output" = 1 ] || mmfs_log_recall "$trace" "" "q=$q_tok" "token_n=$token_n" "hits=0" "top="
     rm -f "$tmpa" "$tmpb" "$tmpm"
     return 0
   fi
@@ -778,7 +792,7 @@ EOF
   hits="$(printf '%s\n' "$ranked" | grep -c . || true)"
   titles="$(printf '%s\n' "$ranked" | awk -F'	' '{ printf "%s%s", (NR>1?",":""), $6 }')"
   top_tok="$(printf '%s' "$titles" | tr ' ' '_')"
-  mm_obs_log "event=recall" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
+  mmfs_log_recall "$trace" "$ranked" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
   printf '%s\n' "$ranked" | while IFS='	' read -r _sc _hs _ks _upd fpath title kind heat snippet; do
     [ -n "$fpath" ] || continue
     printf 'path=%s title=%s kind=%s heat=%s snippet=%s\n' "$fpath" "$title" "$kind" "$heat" "$snippet"

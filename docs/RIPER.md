@@ -1211,3 +1211,12 @@ mode so distill provenance closes the loop.
   20-case labeled recall baseline. Keep the P0 scope to reporting and evaluation.
 - Review: see [issue #1](https://github.com/askdaddy/MemoVault-SKILL/issues/1)
   for the frozen plan and verification results.
+
+### 2026-12-16 - Optional recall attribution (#3)
+
+- Research found that totals and lossy titles cannot identify an attempt.
+- Innovation selected explicit caller IDs over time matching or a shared cache.
+- The approved [plan](https://github.com/askdaddy/MemoVault-SKILL/issues/3#issuecomment-7760503659)
+  fixes the window, compatibility, independent conversions and sample outcomes.
+- Execute adds opt-in evidence and reuses the health window and ranking.
+- Review checks the mixed ledger, isolation and both platform gates on #3.

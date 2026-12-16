@@ -1220,3 +1220,14 @@ mode so distill provenance closes the loop.
   fixes the window, compatibility, independent conversions and sample outcomes.
 - Execute adds opt-in evidence and reuses the health window and ranking.
 - Review checks the mixed ledger, isolation and both platform gates on #3.
+
+### 2026-12-16 - Miss diagnostics (#4)
+
+- Research distinguished lossy legacy keys from explicit attempts.
+- Innovation selected versioned keys and direct parent links over time
+  matching and semantic clustering.
+- The approved [plan](https://github.com/askdaddy/MemoVault-SKILL/issues/4#issuecomment-7760550274)
+  builds on the verified #3 baseline at 8955a3c.
+- Execute shares the trace aggregation across health, stats and local ranking.
+- Review checks the 9-miss example, privacy, compatibility and platform
+  regressions. The independent verification record belongs to #4.

@@ -276,3 +276,38 @@ Health and stats show `trace_coverage_rate` (T/H), `read_conversion_rate`
 are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
+
+## Miss diagnostics (unreleased, #4)
+
+Every public recall keeps q and adds `qv=1 key=<hex> parent=<id-or-dash>`
+before q. The key encodes the token bytes joined by single spaces, keeping
+case, order, duplicates and underscores. Legacy q groups are lossy and
+separate. A broken versioned key stays unkeyed. Filter changes can affect
+results even for an identical key. All counters use the current rolling
+window and ledger order from the trace contract.
+
+| Health and stats counters | Unit |
+|---|---|
+| `miss_7d`, `miss_unkeyed_7d` | Explicit zero-hit recalls and the subset without a usable key |
+| `miss_invalid_hits_7d` | Missing or malformed hit counts excluded from this analysis |
+| `miss_keys_7d`, `miss_repeat_keys_7d` | Keys with one or more misses, and the subset with at least two |
+| `miss_repeat_7d` | Sum of misses beyond the first for each key, including mixed keys |
+| `miss_single_keys_7d`, `miss_persistent_keys_7d`, `miss_mixed_keys_7d` | One miss only, multiple misses only, both hits and misses |
+| `miss_tracked_7d` | Misses carrying a unique usable trace |
+| `miss_retry_7d`, `miss_retry_hit_7d` | Misses with a direct retry, and those with a successful one |
+| `miss_search_7d`, `miss_search_hit_7d` | Misses with public search, and those with search results |
+| `miss_new_7d`, `miss_append_7d` | Misses followed by a linked successful creation or append |
+
+With nine misses, one unkeyed and four keys, extra repeats are 9−1−4=4.
+For A miss, B miss after A and C hit after B, there are two retried
+sources and one recovered source (B). Each action type counts a direct
+parent once. Types overlap. Conflicts, orphaned children, future events
+and same-second children earlier in the ledger cannot establish a link.
+The legacy capture heuristic counts events independently and remains intact.
+
+`misses [--limit N]` consumes the ledger without producing a snapshot.
+The default limit is 10. Sort by descending misses, exact before legacy,
+then ascending key bytes. Only this local report prints escaped queries.
+Review patterns manually. Never infer intent, edit notes or extend the
+retry policy from the ranking. A rollback can stop sending the new options
+and keep the mixed ledger.

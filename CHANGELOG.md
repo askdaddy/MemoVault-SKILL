@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Report repeated misses and direct follow-ups separately from the existing
+  capture heuristic. The local `misses` command shows opt-in query details.
+  Includes versioned keys, compatibility checks and reporting examples (#4).
+
 - Add optional `--trace T.A` to recall, read and cite. Health and stats show
   trace coverage and independent read and citation conversion among tracked
   hits. Existing event totals, snapshots and rankings keep their meaning.

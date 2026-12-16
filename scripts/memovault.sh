@@ -141,17 +141,45 @@ mm_preflight() {
 }
 
 # A trace identifies one attempt within a caller-managed task.
-mm_set_trace() {
+mm_set_id() {
   local LC_ALL=C pattern='^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
-  [ -z "$trace" ] && [[ "$1" =~ $pattern ]] || mm_die "expected one --trace T.A"
-  trace="$1"
+  [[ "$2" =~ $pattern ]] || mm_die "expected $1 T.A"
+  if [ "$1" = --trace ]; then
+    [ -z "$trace" ] || mm_die "duplicate --trace"
+    trace="$2"
+  else
+    [ -z "$parent" ] || mm_die "duplicate --after-miss"
+    parent="$2"
+  fi
+}
+
+# These options describe an already intended action. Validate before any I/O.
+mm_check_origin() {
+  [ -n "$trace$parent" ] || return 0
+  [ "$1" = recall ] && [ -z "$parent" ] && return 0
+  [ -n "$trace" ] && [ -n "$parent" ] && [ "$trace" != "$parent" ] &&
+    [ "${trace%.*}" = "${parent%.*}" ] || mm_die "expected --trace T.B --after-miss T.A with distinct attempts"
+}
+
+mm_cmd_append() {
+  [ "$#" -ge 2 ] || mm_die "usage: append <ref> <content> [--trace T.B --after-miss T.A]"
+  local ref="$1" content="$2" trace="" parent=""
+  shift 2
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --trace|--after-miss) mm_set_id "$1" "${2:-}"; shift 2 ;;
+      *) mm_die "append: unknown option $1" ;;
+    esac
+  done
+  mm_check_origin append
+  mmfs_append "$ref" "$content" "$trace" "$parent"
 }
 
 mm_cmd_access() {
   local action="$1" ref="${2:-}" trace=""
   if [ "$#" -gt 2 ]; then
     [ "$#" -eq 4 ] && [ "$3" = --trace ] || mm_die "usage: $action <ref> [--trace T.A]"
-    mm_set_trace "$4"
+    mm_set_id --trace "$4"
   fi
   if [ "$action" = read ]; then
     mmfs_read "$ref" "$trace"
@@ -163,17 +191,20 @@ mm_cmd_access() {
 # --- subcommand handlers --------------------------------------------------
 
 mm_cmd_new() {
-  local domain="$1" title="$2"; shift 2 2>/dev/null || true
-  local tags="" body="" kind=""
+  [ "$#" -ge 2 ] || mm_die "usage: new <domain> <title>"
+  local domain="$1" title="$2"; shift 2
+  local tags="" body="" kind="" trace="" parent=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --trace|--after-miss) mm_set_id "$1" "${2:-}"; shift 2 ;;
       --tags) tags="$2"; shift 2 ;;
       --body) body="$2"; shift 2 ;;
       --kind) kind="$2"; shift 2 ;;
       *) shift ;;
     esac
   done
-  mmfs_new "$domain" "$title" "$tags" "$body" "$kind"
+  mm_check_origin new
+  mmfs_new "$domain" "$title" "$tags" "$body" "$kind" "$trace" "$parent"
 }
 
 # Upgrade: delegate to install.sh --upgrade (SOURCE, then origin, then cache).
@@ -238,6 +269,9 @@ Retrieve:
   tag <name> | by-tag <name>    notes bearing a tag
   by-heat                       notes grouped by heat tier
   health | stats                vault inventory + efficacy (L0-L2 proxies)
+  misses [--limit N]            local query details (sensitive, default 10)
+  For an explicit follow-up, add --trace T.B --after-miss T.A to recall,
+  search, new or append. Both IDs must share a task and differ in attempt.
   ledger:rotate [--keep N]      trim ledger.log (default keep 5000 lines)
   eval [--fixture dir] [--limit N] [--no-graph]
                                 recall hit@k gate on fixture cases
@@ -269,7 +303,7 @@ main() {
     preflight)    mm_preflight ;;
     upgrade)      mm_cmd_upgrade "$@" ;;
     new)          mm_cmd_new "$@" ;;
-    append)       mmfs_append "${1:-}" "${2:-}" ;;
+    append)       mm_cmd_append "$@" ;;
     prepend)      mmfs_prepend "${1:-}" "${2:-}" ;;
     read)         mm_cmd_access read "$@" ;;
     distill)      mmfs_distill "$@" ;;
@@ -284,6 +318,7 @@ main() {
     dedupe)       mmfs_dedupe "$@" ;;
     suggest)      mm_obs_suggest ;;
     health|stats) mm_obs_health ;;
+    misses)       mm_obs_misses "$@" ;;
     ledger:rotate) mm_obs_rotate "$@" ;;
     eval)         mm_eval_run "$@" ;;
     tags)         mmfs_tags ;;

@@ -196,6 +196,33 @@ single shell/filesystem implementation in `scripts/lib/fs.sh`.
 "$MM" ledger:rotate [--keep 5000]      # trim .memovault/ledger.log
 ```
 
+### Optional recall tracing (unreleased, #3)
+
+Use a fresh, opaque random task ID T and a different attempt A for each
+recall. Both parts use ASCII letters, digits, underscores or hyphens. Pass
+the same `--trace T.A` and a returned relative path to read or cite.
+Omit the option when the origin is unknown. Never reuse example IDs.
+
+```bash
+"$MM" recall --trace k72x.1 "travel dates"
+"$MM" read "brain/travel/Trip.md" --trace k72x.1
+"$MM" cite "brain/travel/Trip.md" --trace k72x.1
+```
+
+Cite a useful snippet directly when sufficient. Read only when necessary
+(at most three notes per task). Do not create events just to improve rates.
+Omitted IDs, ambiguous titles and lost or conflicting evidence leave gaps.
+A caller supplying a wrong but consistent ID can still misattribute a use.
+
+In the current rolling 168 hours, let H be recalls returning candidates
+and T those with unique, complete evidence. For these T, R counts recalls
+with any confirmed read and C counts those with any confirmed citation.
+Health and stats show `trace_coverage_rate` (T/H), `read_conversion_rate`
+(R/T) and `cite_conversion_rate` (C/T). For H/T/R/C = 5/4/2/2 the rates
+are 80/50/50. Percentages round down, with -1 for an empty denominator.
+The old `use_rate` still counts citation events over all recalls. These
+signals cannot prove quality or explain missing follow-up.
+
 ### Graph
 
 ```bash

@@ -248,3 +248,31 @@ default path; vector search stays reserved (section 11 / DEVELOPMENT.md).
   same dispatch. Orthogonal to `kind` / `sources`. See `DEVELOPMENT.md`.
 - New agents: add an entry to `install/targets.sh` and a stub in
   `install/adapters/`. See `DEVELOPMENT.md` and `INSTALL.md`.
+
+## Recall attribution (unreleased, #3)
+
+The optional trace prefix follows `ts` and `event` before free text.
+`trace_v=1 trace=T.A` is followed by `paths=` (comma-separated hexadecimal
+bytes of the returned vault-relative paths) or `path=` for a resolved
+read or citation. The ledger is sensitive local data. Encoding preserves
+boundaries and provides no confidentiality. Clients supply unique pairs.
+
+The window scan feeds validated current rows in append order to
+`scripts/lib/trace.awk`. A read or citation must follow a unique recall
+in the same ledger, have a non-earlier timestamp and match a displayed path.
+Reject ambiguous references, partial evidence, duplicate attempts and
+unmatched paths. Rotation or renames can lose evidence. Paths identify
+locations, not immutable file versions. Equal-second events use line order.
+
+`recall_hits_7d` = H, `tracked_hits_7d` = T, `untracked_hits_7d` = H-T,
+`tracked_read_hits_7d` = R, `tracked_cite_hits_7d` = C. Each conversion
+counts a recall once independently. No backfill or new snapshot deltas.
+
+In the current rolling 168 hours, let H be recalls returning candidates
+and T those with unique, complete evidence. For these T, R counts recalls
+with any confirmed read and C counts those with any confirmed citation.
+Health and stats show `trace_coverage_rate` (T/H), `read_conversion_rate`
+(R/T) and `cite_conversion_rate` (C/T). For H/T/R/C = 5/4/2/2 the rates
+are 80/50/50. Percentages round down, with -1 for an empty denominator.
+The old `use_rate` still counts citation events over all recalls. These
+signals cannot prove quality or explain missing follow-up.

@@ -110,6 +110,18 @@ Agent 侧契约以 `SKILL.md` 为准。
    `high_kind_other`；`cite_rate` 已 deprecated。
    不静默改库。已安装 adapter 需 `upgrade` 后才会吃到新协议话术。
 
+### 可选的召回关联（未发布，#3）
+
+每个任务使用新的随机标识 T，每次召回分配新的 A。两段仅使用 ASCII 字母、数字、下划线或短横线。
+例如 `recall --trace k72x.1 "travel dates"` 后，在 `read` 或 `cite` 的返回路径后加 `--trace k72x.1`。
+示例标识不可复用。摘要足够时可直接引用，来源不清时省略标识。每个任务仍最多读取三篇笔记。
+
+当前滚动 168 小时内，H 为返回候选的召回数，T 为其中可追踪的召回数。R、C 分别统计 T 中读过、
+引用过候选的召回数。以 H/T/R/C 为 5/4/2/2 为例，`trace_coverage_rate`（T/H）为 80%，
+`read_conversion_rate`（R/T）与 `cite_conversion_rate`（C/T）各为 50%。百分比向下取整，
+分母为零显示 -1。旧 `use_rate` 仍按引用事件数除以全部召回数。漏传、重用或错传标识会影响归因，
+缺少后续记录不能说明知识无用。
+
 ## 测试
 
 端到端 harness（隔离临时 vault，绝不写 `~/.agent-memo-vault`）：

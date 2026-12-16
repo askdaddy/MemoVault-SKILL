@@ -15,6 +15,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Add optional `--trace T.A` to recall, read and cite. Health and stats show
+  trace coverage and independent read and citation conversion among tracked
+  hits. Existing event totals, snapshots and rankings keep their meaning.
+  Includes mixed-ledger and isolation tests, usage and reporting guidance (#3).
+
 - Archive the v0.10.0 vault self-check in
   [2026-11-26T08-02-44Z.md](docs/health-reports/2026-11-26T08-02-44Z.md),
   with a comparison against the September report and the last pre-upgrade

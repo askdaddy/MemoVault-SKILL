@@ -9,14 +9,16 @@ mm_obs_ledger_path() { printf '%s/ledger.log' "$(mm_obs_dir)"; }
 # Append one ledger line: mm_obs_log event=E k=v ...
 # Never returns non-zero for I/O failure (main commands must not fail).
 mm_obs_log() {
-  local line="" p dir
+  local line="" p dir field
   [ -n "${MM_VAULT:-}" ] || return 0
   dir="$(mm_obs_dir)"
   p="$(mm_obs_ledger_path)"
   mkdir -p "$dir" 2>/dev/null || { mm_log "obs: cannot mkdir $dir"; return 0; }
   line="ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   while [ $# -gt 0 ]; do
-    line="$line $1"
+    # Free text cannot start a second ledger event.
+    field="${1//$'\n'/ }"
+    line="$line ${field//$'\r'/ }"
     shift
   done
   printf '%s\n' "$line" >> "$p" 2>/dev/null || mm_log "obs: cannot append ledger"
@@ -32,6 +34,35 @@ mm_obs_maybe_log_search() {
   mm_obs_log "event=search" "q=$q_tok" "hits=$hits"
 }
 
+# Encode bytes rather than splitting titles on spaces, underscores or commas.
+mm_obs_hex() {
+  LC_ALL=C od -An -v -tx1 | tr -d '[:space:]'
+}
+
+mm_obs_access() {
+  local event="$1" ref="$2" file="$3" title="$4" kind="$5" trace="$6"
+  local path="" count=0 f
+  if [ -n "$trace" ] && [ -f "$file" ] && [[ "$file" == "$MM_VAULT"/brain/* ]]; then
+    path="${file#"$MM_VAULT"/}"
+    if [ "$ref" != "$path" ] && [ "$ref.md" != "$path" ] && [ "$ref" != "$file" ]; then
+      # The legacy resolver picks the first basename. Ambiguous titles give no evidence.
+      if [ "$ref.md" != "${file##*/}" ]; then
+        path=""
+      else
+        while IFS= read -r -d '' f; do
+          [ "${f##*/}" != "$ref.md" ] || count=$((count+1))
+        done < <(find "$MM_VAULT/brain" "$MM_VAULT/daily" -type f -print0 2>/dev/null)
+        [ "$count" = 1 ] || path=""
+      fi
+    fi
+  fi
+  if [ -n "$path" ]; then
+    mm_obs_log "event=$event" "trace_v=1" "trace=$trace" "path=$(printf '%s' "$path" | mm_obs_hex)" "title=$title" "kind=$kind"
+  else
+    mm_obs_log "event=$event" "title=$title" "kind=$kind"
+  fi
+}
+
 mm_obs_cite() {
   local title="${1:-}" file kind="-"
   [ -n "$title" ] || mm_die "usage: cite <title>"
@@ -40,7 +71,7 @@ mm_obs_cite() {
     kind="$(mmfs_get_prop "$file" kind)"
     [ -n "$kind" ] || kind="-"
   fi
-  mm_obs_log "event=cite" "title=$title" "kind=$kind"
+  mm_obs_access cite "$title" "$file" "$title" "$kind" "${2:-}"
   printf 'cited=%s\n' "$title"
 }
 
@@ -393,6 +424,7 @@ EOF
   local titles_new_seen="" dup_new_titles=""
   local p line ev hits title_n titles_seen="" dup_titles=""
   local ledger_status=missing invalid_ts=0 future_ts=0
+  local trace_tmp=/dev/null
   local miss_tmp="" cap_tmp="" cite_tmp="" read_tmp="" skill_tmp=""
   local in_cur ev_title found rt ct snap last_snap oldv snap_tmp snap_n curv comparable
   local hr_s n1_s n4_s ur_s
@@ -406,6 +438,7 @@ EOF
     fi
   fi
   if [ "$ledger_status" = readable ]; then
+    trace_tmp="$(mktemp)" || return 1
     skill_tmp="$(mktemp)"
     miss_tmp="$(mktemp)"
     cap_tmp="$(mktemp)"
@@ -426,6 +459,11 @@ EOF
       in_cur=0
       [ "$ts_ep" -le "$current_start" ] || in_cur=1
       ev="$(mm_obs_field "$line" event)"
+      if [ "$in_cur" = 1 ]; then
+        case "$ev" in
+          recall|read|cite) printf '%s\n' "$line" >> "$trace_tmp" ;;
+        esac
+      fi
       if [ "$in_cur" = 1 ] && { [ "$ev" = read ] || [ "$ev" = cite ]; }; then
         if [ "$(mm_obs_field "$line" kind)" = skill ]; then
           ev_title="$(mm_obs_field "$line" title)"
@@ -627,6 +665,8 @@ EOF
   printf 'recapture_dup=%s\n' "$recapture_dup"
   printf 'search_7d=%s\n' "$search_7d"
   printf 'recall_hits_7d=%s\n' "$recall_hits_7d"
+  LC_ALL=C awk -v total="$recall_hits_7d" -f "$MM_ROOT/lib/trace.awk" "$trace_tmp" || return 1
+  [ "$trace_tmp" = /dev/null ] || rm -f "$trace_tmp"
   printf 'recall_hit_rate=%s\n' "$recall_hit_rate"
   printf 'capture_after_miss_7d=%s\n' "$capture_after_miss_7d"
   printf 'cite_7d=%s\n' "$cite_7d"

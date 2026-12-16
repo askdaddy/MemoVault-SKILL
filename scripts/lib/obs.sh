@@ -25,13 +25,22 @@ mm_obs_log() {
   return 0
 }
 
+mm_obs_action() {
+  local event="$1" trace="$2" parent="$3"
+  shift 3
+  if [ -n "$parent" ]; then
+    set -- "trace_v=1" "trace=$trace" "parent=$parent" "$@"
+  fi
+  mm_obs_log "event=$event" "$@"
+}
+
 # Log event=search only when the public search subcommand set MM_SEARCH_OBS=1.
 # hits = unique notes in this invocation. Never returns non-zero.
 mm_obs_maybe_log_search() {
   local q="$1" hits="${2:-0}" q_tok
   [ "${MM_SEARCH_OBS:-0}" = 1 ] || return 0
   q_tok="$(printf '%s' "$q" | tr ' ' '_')"
-  mm_obs_log "event=search" "q=$q_tok" "hits=$hits"
+  mm_obs_action search "${3:-}" "${4:-}" "q=$q_tok" "hits=$hits"
 }
 
 # Encode bytes rather than splitting titles on spaces, underscores or commas.
@@ -319,6 +328,33 @@ mm_obs_dash_neg() {
   fi
 }
 
+# Local opt-in report. No vault creation, ledger event or health snapshot.
+mm_obs_misses() {
+  local limit=10 now ledger line stamp
+  if [ "$#" -gt 0 ]; then
+    [ "$#" = 2 ] && [ "$1" = --limit ] && [[ "$2" =~ ^[1-9][0-9]*$ ]] ||
+      mm_die "usage: misses [--limit positive-integer]"
+    limit="$2"
+  fi
+  ledger="$(mm_obs_ledger_path)"
+  [ -e "$ledger" ] || return 0
+  [ -f "$ledger" ] && [ -r "$ledger" ] || mm_die "ledger unreadable"
+  now="$(date -u +%s)" || return 1
+  local LC_ALL=C
+  export LC_ALL
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      *" event=recall "*|*" event=search "*|*" event=capture "*) ;;
+      *) continue ;;
+    esac
+    stamp="$(mm_obs_ts_epoch "$(mm_obs_field "$line" ts)")" || continue
+    if [ "$stamp" -gt "$((now - 604800))" ] && [ "$stamp" -le "$now" ]; then
+      printf '%s\n' "$line"
+    fi
+  done < "$ledger" | awk -v details=1 -f "$MM_ROOT/lib/trace.awk" |
+    sort -k1,1nr -k2,2 | awk -v max="$limit" 'NR <= max {sub(/^[^ ]+ [^ ]+ /,""); print}'
+}
+
 mm_obs_health() {
   local now_epoch current_start previous_start observed_at
   now_epoch="$(date -u +%s)" || return 1
@@ -461,7 +497,7 @@ EOF
       ev="$(mm_obs_field "$line" event)"
       if [ "$in_cur" = 1 ]; then
         case "$ev" in
-          recall|read|cite) printf '%s\n' "$line" >> "$trace_tmp" ;;
+          recall|read|cite|search|capture) printf '%s\n' "$line" >> "$trace_tmp" ;;
         esac
       fi
       if [ "$in_cur" = 1 ] && { [ "$ev" = read ] || [ "$ev" = cite ]; }; then

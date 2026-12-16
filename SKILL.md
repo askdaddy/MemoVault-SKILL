@@ -223,6 +223,29 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
+### Miss diagnostics (unreleased, #4)
+
+Run `"$MM" misses --limit 5` locally for a sensitive, read-only ranking
+(default 10). Only keys with misses appear. A single miss, repeated misses
+without hits (persistent) and both outcomes (mixed) are distinct.
+A mixed result alone cannot establish a retry. The legacy key merges spaces
+and underscores. Exact keys preserve spelling and token boundaries. These
+groups stay separate even when displayed text matches.
+
+For an intended follow-up to a miss, give it a fresh ID in the same task
+and name the direct parent. For example, if the first two calls miss,
+
+```bash
+"$MM" recall "rail dates" --trace k72x.1
+"$MM" recall "rail" --trace k72x.2 --after-miss k72x.1
+"$MM" search "rail" --trace k72x.3 --after-miss k72x.2
+```
+
+Use this pair on an authorized `new` or `append` only when it follows that
+miss. Preserve the existing one-retry limit, dedupe and consent rules.
+Legacy `capture_after_miss_7d` still uses timing or token overlap.
+Keep query details out of shared reports.
+
 ### Graph
 
 ```bash

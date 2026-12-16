@@ -33,6 +33,12 @@ At the start of answering a user request, before you respond:
   Omit it for unknown sources. Missing or conflicting evidence cannot
   establish use. Never add calls to improve metrics.
 
+- After a tracked miss, an intended retry, public search or authorized
+  new/append can use `--trace T.B --after-miss T.A`. B is a fresh attempt
+  in the same task, A the direct miss. Keep the existing retry, dedupe
+  and consent rules. Use `misses` only for local review. Never publish
+  queries, and do not infer a retry or create notes from repeated misses.
+
 ### 2. Capture - semi-automatic, on durable knowledge
 
 When the turn produced reusable knowledge (a decision, a fix or lesson, a

@@ -122,9 +122,9 @@ mmfs_new() {
     printf 'updated: %s\n' "$today"
     printf -- '---\n\n'
     printf '# %s\n\n' "$title_clean"
-    [ -n "$body" ] && printf '%s\n' "$body"
-  } > "$file"
-  mm_obs_log "event=capture" "title=$title_clean" "kind=${kind:--}" "domain=$domain" "op=new"
+    if [ -n "$body" ]; then printf '%s\n' "$body"; fi
+  } > "$file" || mm_die "cannot write note"
+  mm_obs_action capture "${6:-}" "${7:-}" "title=$title_clean" "kind=${kind:--}" "domain=$domain" "op=new"
   printf '%s\n' "${file#"$MM_VAULT"/}"
 }
 
@@ -252,11 +252,11 @@ mmfs_append() {
   {
     printf '\n'
     printf '%s\n' "$content"
-  } >> "$file"
+  } >> "$file" || mm_die "cannot append note"
   local t
   t="$(mmfs_get_prop "$file" title)"
   [ -n "$t" ] || t="$(basename "$file" .md)"
-  mm_obs_log "event=capture" "title=$t" "kind=$(mmfs_get_prop "$file" kind)" "domain=$(mmfs_get_prop "$file" domain)" "op=append"
+  mm_obs_action capture "${3:-}" "${4:-}" "title=$t" "kind=$(mmfs_get_prop "$file" kind)" "domain=$(mmfs_get_prop "$file" domain)" "op=append"
   printf '%s\n' "${file#"$MM_VAULT"/}"
 }
 
@@ -418,8 +418,10 @@ mmfs_is_moc() {
 mmfs_search() {
   local q="${1:-}"; shift 2>/dev/null || true
   local limit="" domain="" kind="" heat="" include_raw=0 include_superseded=0 include_snippet=0
+  local trace="" parent=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --trace|--after-miss) mm_set_id "$1" "${2:-}"; shift 2 ;;
       --limit) limit="${2:-}"; shift 2 ;;
       --domain) domain="${2:-}"; shift 2 ;;
       --kind) kind="${2:-}"; shift 2 ;;
@@ -430,10 +432,11 @@ mmfs_search() {
       *) shift ;;
     esac
   done
+  mm_check_origin search
   [ -n "$q" ] || mm_die "usage: search <query> [--limit N] [--domain D] [--kind K] [--heat H] [--include-raw] [--include-snippet] [--include-superseded]"
   mmfs_ensure_vault
   if [ ! -d "$MM_VAULT/brain" ]; then
-    mm_obs_maybe_log_search "$q" 0
+    mm_obs_maybe_log_search "$q" 0 "$trace" "$parent"
     return 0
   fi
 
@@ -444,7 +447,7 @@ mmfs_search() {
     raw="$(grep -rn -- "$q" "$MM_VAULT/brain" 2>/dev/null || true)"
   fi
   if [ -z "$raw" ]; then
-    mm_obs_maybe_log_search "$q" 0
+    mm_obs_maybe_log_search "$q" 0 "$trace" "$parent"
     return 0
   fi
 
@@ -492,7 +495,7 @@ mmfs_search() {
   done <<EOF
 $raw
 EOF
-  mm_obs_maybe_log_search "$q" "$uniq"
+  mm_obs_maybe_log_search "$q" "$uniq" "$trace" "$parent"
 }
 
 # Heat rank: evergreen=3 growing=2 seedling/other=1
@@ -545,13 +548,14 @@ mmfs_query_tokens() {
 # ranked by how many tokens hit, then existing RRF + heat/kind.
 # Flags may appear before or after the query. Unknown --* is an error so
 # `recall --limit 5 tokens` cannot log q=--limit.
-# Flags: --limit N --no-graph --include-superseded --trace T.A
+# Flags: --limit N --no-graph --include-superseded --trace T.A --after-miss T.B
 # Lines: path=... title=... kind=... heat=... snippet=...
 mmfs_recall() { mmfs_recall_ranked 0 "$@"; }
 
 mmfs_log_recall() {
   local trace="$1" ranked="$2" path paths=""
   shift 2
+  set -- "qv=1" "key=$qkey" "parent=${parent:--}" "$@"
   if [ -n "$trace" ]; then
     while IFS=$'\t' read -r _ _ _ _ path _; do
       [ -n "$path" ] || continue
@@ -566,7 +570,7 @@ mmfs_log_recall() {
 mmfs_recall_ranked() {
   local eval_output="$1"
   shift
-  local q="" limit=5 use_graph=1 include_superseded=0 trace=""
+  local q="" limit=5 use_graph=1 include_superseded=0 trace="" parent="" qkey=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --limit)
@@ -574,7 +578,7 @@ mmfs_recall_ranked() {
         limit="$2"
         shift 2
         ;;
-      --trace) mm_set_trace "${2:-}"; shift 2 ;;
+      --trace|--after-miss) mm_set_id "$1" "${2:-}"; shift 2 ;;
       --no-graph) use_graph=0; shift ;;
       --include-superseded) include_superseded=1; shift ;;
       --*) mm_die "recall: unknown flag $1" ;;
@@ -588,6 +592,7 @@ mmfs_recall_ranked() {
         ;;
     esac
   done
+  mm_check_origin recall
   [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]"
   [ "$eval_output" = 1 ] || mmfs_ensure_vault
   [ -d "$MM_VAULT/brain" ] || return 0
@@ -604,6 +609,9 @@ mmfs_recall_ranked() {
   union_file="$(mktemp)"
   scored_file="$(mktemp)"
   mmfs_query_tokens "$q" > "$tok_file"
+  if [ "$eval_output" != 1 ]; then
+    qkey="$(awk '{printf "%s%s", (NR>1 ? " " : ""), $0}' "$tok_file" | mm_obs_hex)"
+  fi
   token_n="$(grep -c . "$tok_file" 2>/dev/null || true)"
   [ -n "$token_n" ] || token_n=0
 

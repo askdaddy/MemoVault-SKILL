@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Keep all query text synthetic. check_metrics is shared with the trace suite.
+old_vault="$E2E_VAULT"
+E2E_VAULT="$E2E_ROOT/misses"
+assert_eq "" "$(e2e_mm misses)" "absent ledger has no ranking"
+[ ! -e "$E2E_VAULT" ] || e2e_fail "misses created the vault"
+e2e_mm new x First --kind atom --body TokenZ >/dev/null
+log="$E2E_VAULT/.memovault/ledger.log"
+: > "$log"
+check_metrics "$(e2e_mm health)" miss_7d=0 miss_keys_7d=0 miss_repeat_7d=0
+e2e_mm recall "zzx zzy" --trace T.a >/dev/null
+e2e_mm recall --trace T.b --after-miss T.a "zzx zzy" >/dev/null
+e2e_mm recall --trace T.c --after-miss T.b TokenZ >/dev/null
+e2e_mm recall "  zzx   zzy " --trace U.a >/dev/null
+e2e_mm search TokenZ --trace U.b --after-miss U.a >/dev/null
+e2e_mm search NoSuchKey --trace U.c --after-miss U.a >/dev/null
+e2e_mm dedupe TokenZ >/dev/null
+e2e_mm new t Second --tags a,b --body content --kind atom --trace U.d --after-miss U.a >/dev/null
+e2e_mm append Second 'more' --trace U.e --after-miss U.a >/dev/null
+e2e_mm append Second 'last' >/dev/null
+e2e_mm recall zzx_zzy --trace V.a >/dev/null
+e2e_mm recall zzx_zzy --trace V.b >/dev/null
+e2e_mm recall nnqx --trace X.a >/dev/null
+ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+printf 'ts=%s event=recall q=zzx_zzy hits=0 top=\n' "$ts" "$ts" >> "$log"
+printf 'ts=%s event=recall hits=0 top=\nts=%s event=recall q=bad top=\n' "$ts" "$ts" >> "$log"
+note="$E2E_VAULT/brain/t/Second.md"
+assert_grep '^tags: .*a.*b' "$note" "new keeps tags"
+assert_grep '^more$' "$note" "append keeps content"
+printf '\nzzx_zzy\n' >> "$note"
+e2e_mm recall zzx_zzy --trace W.a >/dev/null
+summary="$(e2e_mm health)"
+check_metrics "$summary" miss_7d=9 miss_unkeyed_7d=1 miss_invalid_hits_7d=1 miss_keys_7d=4 \
+  miss_repeat_keys_7d=3 miss_repeat_7d=4 miss_persistent_keys_7d=2 miss_mixed_keys_7d=1 \
+  miss_single_keys_7d=1 miss_tracked_7d=6 miss_retry_7d=2 miss_retry_hit_7d=1 \
+  miss_search_7d=1 miss_search_hit_7d=1 miss_new_7d=1 miss_append_7d=1 \
+  search_7d=2 capture_after_miss_7d=3
+case "$summary" in *zzx*|*T.a*) e2e_fail "sensitive detail in health" ;; esac
+snap="$E2E_VAULT/.memovault/health-snap.log"
+before="$(cksum "$snap" "$log" "$note")"
+ranking="$(e2e_mm misses)"
+assert_eq "$before" "$(cksum "$snap" "$log" "$note")" "ranking is read-only"
+assert_eq "$(printf '%s\n' "$ranking" | head -2)" "$(e2e_mm misses --limit 2)" "ranking truncation"
+assert_eq 'source=exact query="zzx zzy" misses=3 hits=0 status=persistent retry=2 retry_hit=1 search=1 search_hit=1 new=1 append=1' \
+  "$(printf '%s\n' "$ranking" | head -1)" "direct follow-ups attributed to the source key"
+assert_eq 'source=exact query="zzx zzy" misses=3 hits=0 status=persistent
+source=exact query="zzx_zzy" misses=2 hits=1 status=mixed
+source=legacy query="zzx_zzy" misses=2 hits=0 status=persistent
+source=exact query="nnqx" misses=1 hits=0 status=single' \
+  "$(printf '%s\n' "$ranking" | sed 's/ retry=.*//')" "rank and classify distinct keys"
+assert_exit_nonzero "missing limit" e2e_mm misses --limit
+assert_exit_nonzero "nonpositive limit" e2e_mm misses --limit 0
+assert_exit_nonzero "fractional limit" e2e_mm misses --limit 1.5
+assert_exit_nonzero "reject self" e2e_mm recall x --trace T.b --after-miss T.b
+assert_exit_nonzero "reject absent child" e2e_mm search x --after-miss U.a
+assert_exit_nonzero "reject other task" e2e_mm append Second nope --trace T.c --after-miss U.a
+assert_exit_nonzero "reject duplicate parent" e2e_mm new x Nope --trace U.f --after-miss U.a --after-miss U.a
+assert_exit_nonzero "reject existing target" e2e_mm new t Second --trace U.g --after-miss U.a
+assert_exit_nonzero "reject malformed ID" e2e_mm new t Nope --trace T --after-miss T.a
+assert_eq "$before" "$(cksum "$snap" "$log" "$note")" "invalid calls leave data unchanged"
+[ ! -e "$E2E_VAULT/brain/x/Nope.md" ] || e2e_fail "invalid new created note"
+sed 's/ parent=[^ ]*/ parent=-/g' "$log" > "$log.no-parents"
+mv "$log.no-parents" "$log"
+check_metrics "$(e2e_mm stats)" miss_retry_7d=0 miss_retry_hit_7d=0 miss_search_7d=0 \
+  miss_search_hit_7d=0 miss_new_7d=0 miss_append_7d=0 capture_after_miss_7d=3
+
+: > "$log"
+for query in 'qq1 qq2' 'qq2 qq1' 'QQ1 qq2' 'qq1 qq2 qq2' '甲 "乙"' 'qq1_qq2' 'q=weird,xx'; do
+  e2e_mm recall "$query" >/dev/null
+done
+e2e_mm recall $'qq1\tqq2' >/dev/null
+check_metrics "$(e2e_mm health)" miss_keys_7d=7 miss_repeat_7d=1
+assert_contains "$(e2e_mm misses)" 'query="甲 \"乙\""' "escaped non-ASCII query"
+: > "$log"
+for q in m l k j i h g f e d c b a; do
+  printf 'ts=%s event=recall q=%s hits=0\n' "$ts" "$q" >> "$log"
+done
+ranking="$(e2e_mm misses)"
+assert_eq 10 "$(printf '%s\n' "$ranking" | grep -c '^source=')" "default top ten"
+assert_contains "$(printf '%s\n' "$ranking" | tail -1)" 'query="j"' "ties use byte order"
+
+# Keep the exact key independent of old q even without a trace.
+: > "$log"
+e2e_mm recall "aabb ccdd" >/dev/null
+e2e_mm recall "aabb_ccdd" >/dev/null
+check_metrics "$(e2e_mm health)" miss_keys_7d=2 miss_repeat_7d=0 miss_tracked_7d=0
+
+# Unavailable, conflicting and out-of-order sources cannot confirm a follow-up.
+a='ts=2026-11-25T08:00:00Z'
+b='ts=2026-11-25T07:59:59Z'
+r='event=recall trace_v=1'
+s='event=search trace_v=1'
+miss='paths= q=q token_n=1 hits=0 top='
+cat > "$log" <<EOF
+ts=2026-11-18T08:00:00Z $r trace=L.a $miss
+$a $s trace=L.b parent=L.a q=q hits=1
+$a $s trace=D.b parent=D.a q=q hits=1
+$a $r trace=D.a $miss
+$b $s trace=D.c parent=D.a q=q hits=1
+$a $s trace=X.c parent=D.a q=q hits=1
+$a $r trace=C.a $miss
+$a $s trace=C.b parent=C.a q=q hits=1
+$a $s trace=D.e parent=D.a q=q hits=1
+$a $s trace=D.e parent=D.a q=q hits=1
+$a $r trace=C.a $miss
+$a $r trace=H.a paths=$hex q=q token_n=1 hits=1 top=x
+$a $s trace=H.b parent=H.a q=q hits=1
+$a $s trace=D.g parent=D.f q=q hits=1
+$a event=recall qv=1 key=broken parent=- q=bad token_n=1 hits=0 top=
+$a event=recall q=x hits=-1
+$a event=recall q=y hits=1.5
+ts=2026-11-25T08:00:01Z $r trace=F.a $miss
+EOF
+check_metrics "$(E2E_REAL_DATE="$(command -v date)" PATH="$clock_bin:$PATH" e2e_mm health)" \
+  miss_7d=4 miss_unkeyed_7d=1 miss_invalid_hits_7d=2 miss_search_7d=0 miss_mixed_keys_7d=1
+E2E_VAULT="$old_vault"

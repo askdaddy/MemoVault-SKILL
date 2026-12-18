@@ -60,6 +60,8 @@ docs/
   superpowers/         approved specs and implementation plans
 scripts/
   memovault.sh         entry: preflight + subcommand dispatch
+  lib/path.sh          physical root and path checks
+  lib/output.awk       untrusted retrieval records for --json
   lib/fs.sh            vault markdown runtime (heredoc, rg/grep, awk)
   lib/rewrite.sh       [[wikilink]] rewriter used by rename
   lib/classify.sh      domain/heat/MOC helpers
@@ -105,7 +107,7 @@ efficacy). Prefer `summary=`, `recall_hit_rate`, token-n hit rates,
 hints `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
 `high_kind_other`.
 `cite_rate` and `recapture_dup` remain with their original formulas (deprecated).
-Stable upgrades preserve agent configuration. Rerun the adapter installer to refresh embedded protocol text.
+Stable upgrades preserve agent configuration. Use `--refresh-protocol --agent codex --dry-run` to preview a separate managed block update.
 
 `preflight` prints a single machine readable line:
 

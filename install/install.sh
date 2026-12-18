@@ -193,10 +193,19 @@ EOF
 mm_render() {
   local adapter="$1"
   [ -f "$ROOT/install/adapters/$adapter" ] || mm_die "adapter not found: $adapter"
-  sed -e "s#__MEMOVAULT_SOURCE__#$SOURCE#g" \
-      -e "s#__MEMOVAULT_HELPER__#$HELPER#g" \
-      -e "s#__MEMOVAULT_VAULT__#$VAULT#g" \
-      "$ROOT/install/adapters/$adapter"
+  MV_SOURCE="$SOURCE" MV_HELPER="$HELPER" MV_VAULT="$VAULT" awk '
+    {
+      line=$0
+      while (match(line,/__MEMOVAULT_(SOURCE|HELPER|VAULT)__/)) {
+        name=substr(line,RSTART,RLENGTH)
+        sub(/^__MEMOVAULT_/, "", name)
+        sub(/__$/, "", name)
+        printf "%s%s", substr(line,1,RSTART-1), ENVIRON["MV_"name]
+        line=substr(line,RSTART+RLENGTH)
+      }
+      print line
+    }
+  ' "$ROOT/install/adapters/$adapter"
 }
 
 # Compose the final injected body: the agent header plus the shared memory

@@ -1277,3 +1277,6 @@ mode so distill provenance closes the loop.
   rolling-window arguments. Validate decimal syntax and size before arithmetic.
   Review covers malformed and duplicate fields, rate sentinels, legacy modes,
   and recovery on the next snapshot.
+- Integration review caught an alternate spelling of the same install
+  directory in the release harness. Match filesystem identity for skills.sh
+  ownership. Exercise literal paths in configuration and graph results.

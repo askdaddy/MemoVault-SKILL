@@ -846,12 +846,24 @@ mmfs_tags() {
     | sort | uniq -c | sort -rn
 }
 
+# Search tools return absolute paths. Remove only a literal root prefix:
+# regex and replacement metacharacters in the configured path are data.
+mmfs_relative_hits() {
+  local skip="${1:-}" hit
+  while IFS= read -r hit; do
+    [ "$hit" != "$skip" ] || continue
+    case "$hit" in
+      "$MM_VAULT"/*) printf '%s\n' "${hit#"$MM_VAULT"/}" ;;
+    esac
+  done
+}
+
 mmfs_tag() {
   local tag="$1"
   [ -n "$tag" ] || mm_die "usage: tag <name>"
   [ -d "$MM_VAULT/brain" ] || return 0
   grep -rl -- "^tags:.*$tag" "$MM_VAULT/brain" 2>/dev/null \
-    | sed "s#^$(printf '%s' "$MM_VAULT")/##"
+    | mmfs_relative_hits
 }
 
 # Backlinks: files referencing [[Title. Approximate (aliases not resolved).
@@ -865,8 +877,7 @@ mmfs_backlinks() {
     rg -l -F "$key" "$MM_VAULT" 2>/dev/null
   else
     grep -rl -F "$key" "$MM_VAULT" 2>/dev/null
-  fi | grep -v "^$(printf '%s' "$file")$" \
-    | sed "s#^$(printf '%s' "$MM_VAULT")/##"
+  fi | mmfs_relative_hits "$file"
 }
 
 # Outgoing wikilinks from a note.

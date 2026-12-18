@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Security
 
+- Identify the skills.sh installation by directory identity even with an
+  aliased home path. Render special characters literally in agent paths,
+  tag and backlink output.
+
 - Replace dynamic shell evaluation with explicit health snapshot fields.
   Missing, malformed, duplicated or oversized values produce an unavailable
   delta without dropping other measurements. Recall evaluation is unchanged.

@@ -163,9 +163,9 @@ mm_obs_suggest() {
     [ "$heat" = evergreen ] && continue
     bl=0
     if command -v rg >/dev/null 2>&1; then
-      bl="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -cv "^$file\$" || true)"
+      bl="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxcv -- "$file" || true)"
     else
-      bl="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -cv "^$file\$" || true)"
+      bl="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxcv -- "$file" || true)"
     fi
     if [ $((cite_n + read_n)) -ge 3 ] || [ "$fb_net" -ge 2 ] || [ "${bl:-0}" -ge 2 ]; then
       printf 'suggest=promote title=%s cites_30d=%s reads_30d=%s feedback_net=%s backlinks=%s\n' \
@@ -457,9 +457,9 @@ EOF
       title="$(mmfs_get_prop "$f" title)"
       [ -n "$title" ] || title="$(basename "$f" .md)"
       if command -v rg >/dev/null 2>&1; then
-        hits="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -v "^$f\$" || true)"
+        hits="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxv -- "$f" || true)"
       else
-        hits="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -v "^$f\$" || true)"
+        hits="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxv -- "$f" || true)"
       fi
       [ -z "$hits" ] && orphan_count=$((orphan_count + 1))
     done <<EOF

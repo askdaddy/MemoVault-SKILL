@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # All paths, including the sibling control, are disposable harness fixtures.
 path_suite() {
-  local root="$E2E_ROOT/path test" rel file initial saved ctl dest
+  local root="$E2E_ROOT/path #3 [QA] & test" rel file initial saved ctl dest
   mkdir -p "$root/anchor"
   local E2E_VAULT="$root/anchor/../notes" other="$root/notes-control"
   mkdir -p "$other"
   ctl="$other/control.md"
   echo "untouched" > "$ctl"
   saved="$(cksum "$ctl")"
-  rel="$(e2e_mm new '团队 QA' 'First [draft]' --kind atom --body 'samplemarker')"
+  rel="$(e2e_mm new '团队 QA' 'First [draft]' --kind atom --tags qa --body 'samplemarker')"
   file="$E2E_VAULT/$rel"
   assert_file "$file" "custom vault with Unicode and spaces"
   initial="$(cksum "$file")"
+  assert_eq "$rel" "$(e2e_mm by-tag qa)" "literal tag result under special root"
+  dest="$(e2e_mm new test Link --body '[[First [draft]]]' --kind atom)"
+  assert_contains "$(e2e_mm backlinks "$rel")" "$dest" "literal graph path under special root"
   assert_contains "$(e2e_mm read 'First [draft]')" samplemarker "literal title"
   assert_contains "$(e2e_mm read "$file")" samplemarker "vault absolute path"
   assert_contains "$(e2e_mm read "${rel%.md}")" samplemarker "vault relative stem"

@@ -93,7 +93,7 @@ mm_release_upgrade() (
   esac
 
   if [ -n "${XDG_STATE_HOME:-}" ]; then lock="$XDG_STATE_HOME/skills/.skill-lock.json"; fi
-  if [ "$SOURCE" = "$HOME/.agents/skills/memovault" ] && [ -f "$lock" ]; then
+  if [ "$SOURCE" -ef "$HOME/.agents/skills/memovault" ] && [ -f "$lock" ]; then
     owner="$(mm_skill_lock owner "$lock")" || mm_die "cannot determine skills.sh ownership"
   fi
   mm_note "upgrade: $owner -> $RELEASE_TAG at $RELEASE_SHA"

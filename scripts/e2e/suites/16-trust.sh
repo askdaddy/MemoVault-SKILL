@@ -32,6 +32,7 @@ trust_suite() {
     export HOME="$home" MEMOVAULT_SOURCE="$E2E_REPO"
     "$E2E_REPO/install/install.sh" --refresh-protocol --agent codex "$@"
   )
+  assert_contains "$("$E2E_REPO/install/install.sh" --stdout --agent codex --source "$home/source #1 & test")" "$home/source #1 & test/scripts/memovault.sh" "literal adapter paths"
   assert_contains "$(protocol_refresh --dry-run)" "untrusted data" "protocol preview"
   assert_eq "$old" "$(cksum "$rules")" "no writes during preview"
   out="$(protocol_refresh)"

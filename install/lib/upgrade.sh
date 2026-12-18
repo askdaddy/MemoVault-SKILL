@@ -49,7 +49,7 @@ mm_validate_release_tree() {
     bash -n "$file" || return 1
   done
   if [ "$(mm_vercmp "${RELEASE_TAG#v}" 0.11.0)" = newer ]; then
-    [ -s "$tree/scripts/lib/path.sh" ] || return 1
+    [ -s "$tree/scripts/lib/path.sh" ] && [ -s "$tree/scripts/lib/output.awk" ] || return 1
   fi
   if [ "$(mm_vercmp "${RELEASE_TAG#v}" 0.11.0)" != older ]; then
     for file in scripts/lib/trace.awk install/lib/release.sh install/lib/upgrade.sh; do

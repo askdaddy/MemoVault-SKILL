@@ -203,21 +203,22 @@ Capture / edit:
   new <domain> <title> [--tags a,b] [--kind atom] [--body "text"]
   append <note> "<markdown>"
   prepend <note> "<markdown>"   (inserted after frontmatter)
-  read <note> [--trace T.A]
+  read [--json] <note> [--trace T.A]
   distill <raw> <domain> <title> [--kind atom|scenario]
   supersede <old> <new>         mark old superseded by new
   daily                         (legacy) show today's daily note
   daily:append "<line>"         (legacy) append to today's daily note
 
 Retrieve:
-  search <query> [--limit N] [--domain D] [--kind K] [--heat H]
+  --json immediately after read, search or recall emits untrusted JSON Lines.
+  search [--json] <query> [--limit N] [--domain D] [--kind K] [--heat H]
                  [--include-raw] [--include-snippet] [--include-superseded]
   snip new "<desc>" --command "..." [--tags a,b]
   snip list [--tag t] [--limit N]
   snip search "<query>" [--tag t] [--limit N]
   snip get "<desc>" [--set name=value]
   snip rm "<desc>" --yes
-  recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
+  recall [--json] <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
                                 flags may precede <query>
   cite <ref> [--trace T.A]      record use, optionally tied to a recall
   Trace IDs use a fresh task T and an attempt A (ASCII letters, digits, _ or -).
@@ -259,6 +260,11 @@ main() {
   [ -n "$sub" ] || { mm_usage; exit 0; }
   shift
 
+  local MM_JSON=0
+  case "$sub" in
+    read|search|recall)
+      if [ "${1:-}" = --json ]; then MM_JSON=1; shift; fi ;;
+  esac
   case "$sub" in
     version|--version|check-update|upgrade|preflight|help|-h|--help|eval) ;;
     *) mm_path_start "$sub" ;;

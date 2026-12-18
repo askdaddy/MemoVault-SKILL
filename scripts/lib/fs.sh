@@ -4,6 +4,14 @@
 # runtime layer in the shell-only runtime; the on-disk file is what humans
 # browse in Obsidian. No emoji. Never write outside $MM_VAULT.
 
+# Keep user text out of awk program strings and option parsing. JSON Lines
+# is opt-in. A note can never provide its own trust level or source.
+mmfs_json() {
+  { cat && printf .; } |
+    LC_ALL=C MV_OP="$1" MV_PATH="$2" MV_TITLE="${3:-}" MV_KIND="${4:-}" MV_HEAT="${5:-}" \
+    awk -f "$MM_ROOT/lib/output.awk"
+}
+
 # Print today's date (ISO). Defined here so this lib is self-describing; the
 # entry script also defines it and overrides nothing.
 mmfs_today() { date +%Y-%m-%d; }
@@ -291,7 +299,11 @@ mmfs_read() {
   [ -n "$t" ] || t="$(basename "$file" .md)"
   k="$(mmfs_get_prop "$file" kind)"
   [ -n "$k" ] || k="-"
-  cat "$file" || return $?
+  if [ "$MM_JSON" = 1 ]; then
+    mmfs_json read "${file#"$MM_VAULT"/}" < "$file" || return 1
+  else
+    cat "$file" || return $?
+  fi
   mm_obs_access read "$ref" "$file" "$t" "$k" "${2:-}"
 }
 
@@ -492,7 +504,11 @@ mmfs_search() {
       *"|$abs|"*) ;;
       *) seen_files="${seen_files}|$abs|"; uniq=$((uniq + 1)) ;;
     esac
-    printf '%s\n' "$rel"
+    if [ "$MM_JSON" = 1 ]; then
+      printf '%s' "${rel#"$fpath":}" | mmfs_json search "$fpath" || return 1
+    else
+      printf '%s\n' "$rel"
+    fi
     kept=$((kept + 1))
     if [ -n "$limit" ] && [ "$kept" -ge "$limit" ]; then
       break
@@ -808,9 +824,15 @@ EOF
   mmfs_log_recall "$trace" "$ranked" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
   printf '%s\n' "$ranked" | while IFS='	' read -r _sc _hs _ks _upd fpath title kind heat snippet; do
     [ -n "$fpath" ] || continue
-    printf 'path=%s title=%s kind=%s heat=%s snippet=%s\n' "$fpath" "$title" "$kind" "$heat" "$snippet"
+    if [ "$MM_JSON" = 1 ]; then
+      printf '%s' "$snippet" | mmfs_json recall "$fpath" "$title" "$kind" "$heat" || exit 1
+    else
+      printf 'path=%s title=%s kind=%s heat=%s snippet=%s\n' "$fpath" "$title" "$kind" "$heat" "$snippet"
+    fi
   done
+  local emit_rc=$?
   rm -f "$tmpa" "$tmpb" "$tmpm"
+  return "$emit_rc"
 }
 
 # All tags with counts (expects inline "tags: [a, b]" frontmatter).

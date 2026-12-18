@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Security
 
+- Label retrieved content as untrusted in optional JSON Lines output and
+  in the agent protocol. Preview and refresh one existing managed protocol
+  block independently of the skill and vault.
+
 - Verify historical commit pins or signed GitHub Release attestations and
   immutable tags before upgrades. Compare skills.sh files with the selected
   commit before running them. Require a complete trusted installer tree.

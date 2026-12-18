@@ -1267,3 +1267,9 @@ mode so distill provenance closes the loop.
 - Review S-02 covered 50 offline assertions on macOS and isolated real skills.sh
   installation, upgrade and rollback between the two historical releases.
   Future release proofs use a transport fixture until publication.
+- S-03 keeps legacy output for callers and uses a JSON Lines envelope in
+  the new protocol. A separate explicit refresh updates an existing managed
+  block. Data labels complement the host authorization policy.
+- Review S-03 covers one-record framing, unchanged legacy text, trace
+  attribution, a preview without configuration writes and an idempotent
+  managed block refresh. Host behavior needs a separate exercise.

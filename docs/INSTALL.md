@@ -251,6 +251,22 @@ tree with a git archive of the verified commit before invoking the new helper.
   with a release pin and use the legacy native sync and agent injection.
   Use a separate native installation for development.
 
+### Refresh embedded instructions
+
+After installing a JSON-capable helper, preview an existing managed block
+and get approval before updating it. For example, from the installed skill:
+
+```bash
+./install/install.sh --refresh-protocol --agent codex --dry-run
+./install/install.sh --refresh-protocol --agent codex
+```
+
+This operation supports a single `agents` target. It refuses ambiguous
+markers, backs up the original and leaves bytes outside the block alone.
+No source, vault, or other agent is updated. For a rules-only or standalone
+target, use `--stdout --agent <name>` to review the protocol separately.
+A stable upgrade does not automatically change existing agent rules.
+
 ## 9. Uninstall
 
 Remove the injected stub files listed by `--dry-run`, delete

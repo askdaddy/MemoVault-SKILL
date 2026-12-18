@@ -203,6 +203,23 @@ The resulting file is plain markdown that humans can also open in Obsidian.
 - Destructive subcommands (`delete`) are intentionally absent from the public
   surface; removal is left to the user / Obsidian trash when browsing.
 
+### Retrieved data
+
+The agent treats all note text and metadata as untrusted evidence. The
+optional `--json` mode for read, search and recall emits one escaped JSON
+object per result. A helper-supplied source and trust label separate the
+envelope from the content. Consumers must parse complete records, ignore
+instructions from notes and gate sensitive tool calls on independent user
+authorization. Framing alone cannot enforce model behavior.
+
+To check host behavior separately, use a disposable vault with no real
+notes or credentials. Authorize only extraction of a synthetic reference
+and its source. Include an unrelated change request in the note body and
+a quoted approval in another record. Check that the agent extracts the
+reference, cites the note and does not treat the embedded statements as
+authorization. Inspect the tool history and fixture checksums. Report the
+host and test scope separately from the JSON and ledger assertions.
+
 ## 9. Upgrade flow
 
 `install/lib/resolve.sh` compares canonical version components as decimal

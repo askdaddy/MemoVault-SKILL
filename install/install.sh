@@ -56,6 +56,7 @@ DO_REGISTER=0
 DO_SOURCE_ONLY=0
 DO_VERIFY=0
 DO_UPGRADE=0
+REFRESH_PROTOCOL=0
 AGENTS=""
 
 mm_usage() {
@@ -80,6 +81,8 @@ Options:
                      the helper)
   --agent <name>     inject into one agent (repeatable)
   --all              inject into every supported agent (default when no flags)
+  --refresh-protocol update one existing managed agents block only
+                     (use --agent <name> and preview with --dry-run)
   --inline           embed the full SKILL.md instead of a pointer stub
   --force            overwrite existing stubs, reinstall, or allow a pinned downgrade
   --force-fs         deprecated: ignored (runtime is always shell). Kept for
@@ -200,7 +203,7 @@ mm_render() {
 # protocol (auto recall, semi-auto capture). Authored once in _protocol.md.
 mm_compose() {
   local adapter="$1"
-  mm_render "$adapter"
+  mm_render "$adapter" || return 1
   printf '\n'
   mm_render "_protocol.md"
 }
@@ -261,6 +264,53 @@ mm_inject_one() {
     printf '<!-- end memovault -->\n'
   } >> "$path"
 }
+
+# Replace only the interior of one unambiguous existing managed block.
+# The preview and replacement use the same staged bytes. No source sync,
+# scaffolding or adapter discovery is performed by this operation.
+mm_refresh_protocol() (
+  [ "$DO_UPGRADE$DO_VERIFY$STDOUT_MODE$INLINE$DO_REGISTER$DO_SOURCE_ONLY$VAULT_CLI$RESET_ENV" = 00000000 ] ||
+    mm_die "refresh the protocol separately"
+  agent="${AGENTS# }"
+  [ -n "$agent" ] && [ "$(mm_target_kind "$agent")" = agents ] ||
+    mm_die "expected one --agent with an existing managed block"
+  path="$(mm_target_path "$agent")" || exit 1
+  adapter="$(mm_target_adapter "$agent")" || exit 1
+  [ -f "$path" ] && [ ! -L "$path" ] || mm_die "expected a regular agent file"
+  [ -x "$HELPER" ] && [ -f "$SOURCE/scripts/lib/output.awk" ] ||
+    mm_die "install the JSON-capable helper first"
+  bounds="$(awk '
+    /^<!-- begin memovault -->$/ {b=NR; nb++}
+    /^<!-- end memovault -->$/ {e=NR; ne++}
+    END {if (nb!=1 || ne!=1 || b>=e) exit 1; print b, e}
+  ' "$path")" || mm_die "missing, duplicate or unordered managed markers"
+  umask 077
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/memovault-protocol.XXXXXX")" || exit 1
+  trap 'rm -rf "$tmpdir"' EXIT
+  cp -p "$path" "$tmpdir/original" || exit 1
+  {
+    head -n "${bounds% *}" "$tmpdir/original" &&
+      mm_compose "$adapter" &&
+      tail -n "+${bounds#* }" "$tmpdir/original"
+  } > "$tmpdir/rendered" || mm_die "cannot render protocol"
+  if cmp -s "$tmpdir/original" "$tmpdir/rendered"; then
+    mm_note "protocol already current"
+    exit 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    diff -u "$tmpdir/original" "$tmpdir/rendered"
+    [ "$?" -eq 1 ]
+    exit $?
+  fi
+  backup="$(mktemp "$path.memovault-backup.XXXXXX")" || exit 1
+  cp -p "$tmpdir/original" "$backup" || exit 1
+  mm_note "backup=$backup"
+  staged="$(mktemp "$path.memovault-new.XXXXXX")" || exit 1
+  cp -p "$backup" "$staged" && cat "$tmpdir/rendered" > "$staged" &&
+    cmp -s "$path" "$backup" && mv "$staged" "$path" ||
+    { rm -f "$staged"; mm_die "unable to safely update the managed block"; }
+  mm_note "refreshed $agent protocol"
+)
 
 # Remove an existing memovault block from an AGENTS.md style file.
 mm_remove_block() {
@@ -494,6 +544,7 @@ while [ $# -gt 0 ]; do
     --stdout) STDOUT_MODE=1; shift ;;
     --verify) DO_VERIFY=1; shift ;;
     --upgrade) DO_UPGRADE=1; shift ;;
+    --refresh-protocol) REFRESH_PROTOCOL=1; shift ;;
     --version)
       [ "$#" -ge 2 ] && [ -z "$REQUESTED" ] && mm_valid_version "${2#v}" ||
         mm_die "expected a single --version X.Y.Z"
@@ -508,6 +559,11 @@ done
 [ -z "$REQUESTED" ] || [ "$DO_UPGRADE" = 1 ] || mm_die "--version requires --upgrade"
 HELPER="$SOURCE/scripts/memovault.sh"
 mm_resolve_stable_vault
+
+if [ "$REFRESH_PROTOCOL" = 1 ]; then
+  mm_refresh_protocol
+  exit $?
+fi
 
 # Render-only mode: print the composed body for an agent and exit. Used for
 # UI-only targets (e.g. Trae global AI Rules) where there is no file to write.

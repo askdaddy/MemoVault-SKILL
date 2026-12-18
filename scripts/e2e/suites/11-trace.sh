@@ -1,17 +1,5 @@
 #!/usr/bin/env bash
 # Public CLI and mixed-ledger checks, using the fixed clock from 06-obs.
-check_metrics() {
-  local output="$1" expected
-  shift
-  for expected in "$@"; do
-    if printf '%s\n' "$output" | grep -Fx "$expected" >/dev/null; then
-      e2e_pass "metric $expected"
-    else
-      e2e_fail "metric $expected" "$(printf '%s\n' "$output" | grep "^${expected%%=*}=")"
-    fi
-  done
-}
-
 old_vault="$E2E_VAULT"
 E2E_VAULT="$E2E_ROOT/trace"
 title='A, B_中文 trace=F.1'

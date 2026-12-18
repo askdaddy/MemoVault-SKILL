@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Security
 
+- Replace dynamic shell evaluation with explicit health snapshot fields.
+  Missing, malformed, duplicated or oversized values produce an unavailable
+  delta without dropping other measurements. Recall evaluation is unchanged.
+
 - Label retrieved content as untrusted in optional JSON Lines output and
   in the agent protocol. Preview and refresh one existing managed protocol
   block independently of the skill and vault.

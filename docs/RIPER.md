@@ -1273,3 +1273,7 @@ mode so distill provenance closes the loop.
 - Review S-03 covers one-record framing, unchanged legacy text, trace
   attribution, a preview without configuration writes and an idempotent
   managed block refresh. Host behavior needs a separate exercise.
+- S-04 replaced dynamic variable evaluation with explicit inventory and
+  rolling-window arguments. Validate decimal syntax and size before arithmetic.
+  Review covers malformed and duplicate fields, rate sentinels, legacy modes,
+  and recovery on the next snapshot.

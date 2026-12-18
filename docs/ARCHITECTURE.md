@@ -157,7 +157,11 @@ skipped invalid and future timestamps, and `summary_counts` with raw recall,
 candidate, read, and cite counts. Legacy ledger rows are accepted without
 migration. Snapshots tagged `window_mode=rolling_168h` support numeric comparisons
 for window-dependent fields when the prior snapshot has the same mode.
-Inventory deltas remain comparable to older snapshots. `use_rate` retains
+Inventory deltas remain comparable to older snapshots. The 12 deltas use
+an explicit mapping. Missing, duplicate or invalid values yield `-` for
+that field. Counts must be canonical nonnegative decimals up to 18 digits.
+The existing `-1` sentinel is also accepted for rates that use it. A missing
+or ambiguous window mode suppresses all window deltas. `use_rate` retains
 integer `100 * cite_7d / recall_7d`; it measures an event-count ratio.
 `hit_unused_7d` is a difference between event counts.
 

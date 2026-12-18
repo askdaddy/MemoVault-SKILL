@@ -44,9 +44,11 @@ mm_promote() {
 mm_moc() {
   local dom="$1"
   [ -n "$dom" ] || mm_die "usage: moc <domain>"
+  mm_path_component "$dom" || mm_die "invalid domain"
   local dir="$MM_VAULT/brain/$dom"
   [ -d "$dir" ] || mm_die "domain not found: $dom (no $dir)"
   local mocfile="$dir/_${dom}-MOC.md"
+  mm_path_require "$mocfile"
   local today; today="$(mm_today)"
   local f title heat
   local -a seed growing evergreen

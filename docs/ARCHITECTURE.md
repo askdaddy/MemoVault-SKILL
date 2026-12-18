@@ -191,8 +191,15 @@ The resulting file is plain markdown that humans can also open in Obsidian.
 
 ## 8. Security boundary
 
-- The helper resolves every target path and rejects anything that escapes
-  `$AGENT_MEMO_VAULT` (no `../` traversal).
+- `scripts/lib/path.sh` resolves existing files and prospective parents
+  physically against the configured root. Internal links are supported.
+  Parent references, dangling or external links, multiply linked files and
+  control characters in paths fail closed. Recursive readers check their
+  scan roots before producing results. The evaluation fixture has a separate
+  read-only root.
+- Use a trusted vault directory without concurrent untrusted filesystem
+  writers. Portable shell path checks cannot make validation and I/O atomic
+  against a concurrent directory swap. Use OS isolation for shared writers.
 - Destructive subcommands (`delete`) are intentionally absent from the public
   surface; removal is left to the user / Obsidian trash when browsing.
 

@@ -1250,3 +1250,12 @@ mode so distill provenance closes the loop.
   preflight, downgrade safeguards, recovery and preservation of configuration.
   The remote commit, E2E counts and evaluation summary belong in the Release
   after both gates pass. See [Release guide](RELEASE.md).
+
+### 2026-12-18 - Security maintenance for the v0.11 line
+
+- Research checked the released tree and the installer against the reported
+  findings. The approved scope is S-01 through S-04. Installation defaults
+  and product diagnostics remain unchanged.
+- Innovate and plan chose shared physical path checks over string prefixes,
+  preserving the Bash 3.2 runtime and explicit fixture roots.
+- Execute S-01 validates references, write destinations and scan roots.

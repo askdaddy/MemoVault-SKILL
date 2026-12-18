@@ -13,6 +13,7 @@ mm_obs_log() {
   [ -n "${MM_VAULT:-}" ] || return 0
   dir="$(mm_obs_dir)"
   p="$(mm_obs_ledger_path)"
+  mm_path_require "$p"
   mkdir -p "$dir" 2>/dev/null || { mm_log "obs: cannot mkdir $dir"; return 0; }
   line="ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   while [ $# -gt 0 ]; do

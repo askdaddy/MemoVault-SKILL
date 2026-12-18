@@ -40,6 +40,8 @@ fi
 
 MM_VAULT="${AGENT_MEMO_VAULT:-$HOME/.agent-memo-vault}"
 
+# shellcheck source=lib/path.sh
+. "$MM_ROOT/lib/path.sh" || exit 1
 # shellcheck source=lib/fs.sh
 . "$MM_ROOT/lib/fs.sh"
 # shellcheck source=lib/rewrite.sh
@@ -256,6 +258,11 @@ main() {
   local sub="${1:-}"
   [ -n "$sub" ] || { mm_usage; exit 0; }
   shift
+
+  case "$sub" in
+    version|--version|check-update|upgrade|preflight|help|-h|--help|eval) ;;
+    *) mm_path_start "$sub" ;;
+  esac
 
   case "$sub" in
     version|--version)

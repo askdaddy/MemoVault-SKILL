@@ -13,6 +13,12 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Security
+
+- Enforce physical vault boundaries on note references, creation, moves,
+  link rewrites, indexes and local observation files. Validate the evaluation
+  fixture separately and reject unsafe destinations before creating folders.
+
 ## [0.11.0] - 2026-12-16
 
 ### Changed

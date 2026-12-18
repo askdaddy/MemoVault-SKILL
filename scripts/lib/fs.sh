@@ -10,6 +10,7 @@ mmfs_today() { date +%Y-%m-%d; }
 
 # Ensure vault + core folders exist.
 mmfs_ensure_vault() {
+  mm_path_require "$MM_VAULT/templates"
   mkdir -p "$MM_VAULT/brain" "$MM_VAULT/daily" "$MM_VAULT/templates"
 }
 
@@ -29,37 +30,33 @@ mmfs_sanitize_title() {
 mmfs_find_note() {
   local title; title="$(mmfs_sanitize_title "$1")"
   local hit=""
+  mm_path_component "$title" || return 1
   if [ -d "$MM_VAULT/brain" ]; then
-    hit="$(find "$MM_VAULT/brain" -type f -name "$title.md" 2>/dev/null | head -n1)"
-  fi
-  if [ -n "$hit" ]; then
-    printf '%s' "$hit"
-    return 0
+    while IFS= read -r -d '' hit; do
+      [ "${hit##*/}" = "$title.md" ] || continue
+      mm_path_resolve "$hit"
+      return $?
+    done < <(find -H "$MM_VAULT/brain" -type f -name '*.md' -print0 2>/dev/null)
   fi
   if [ -f "$MM_VAULT/daily/$title.md" ]; then
-    printf '%s' "$MM_VAULT/daily/$title.md"
+    mm_path_resolve "$MM_VAULT/daily/$title.md"
   fi
 }
 
-# Resolve a user supplied reference (title or path) to an absolute file path.
-# Print path or empty.
+# Resolve a supplied title or path. An invalid path never falls back to a title.
 mmfs_locate() {
-  local arg="$1"
-  [ -n "$arg" ] || return 0
-  if [[ "$arg" == /* ]]; then
-    [ -f "$arg" ] && printf '%s' "$arg"
-    return 0
+  local arg="$1" path
+  [ -n "$arg" ] && mm_path_syntax "$arg" || return 1
+  case "$arg" in /*) path="$arg" ;; *) path="$MM_VAULT/$arg" ;; esac
+  if [ -f "$path" ]; then
+    mm_path_resolve "$path"
+  elif [ -f "$path.md" ]; then
+    mm_path_resolve "$path.md"
+  elif [[ "$arg" != */* ]]; then
+    mmfs_find_note "$arg"
+  else
+    return 1
   fi
-  if [ -f "$MM_VAULT/$arg" ]; then
-    printf '%s' "$MM_VAULT/$arg"
-    return 0
-  fi
-  # Allow vault-relative paths without .md (e.g. daily/2026-08-03).
-  if [ -f "$MM_VAULT/$arg.md" ]; then
-    printf '%s' "$MM_VAULT/$arg.md"
-    return 0
-  fi
-  mmfs_find_note "$arg"
 }
 
 # Build the canonical note path for a domain/title.
@@ -99,9 +96,12 @@ mmfs_new() {
       *) mm_die "invalid kind: $kind (raw|atom|scenario|persona|skill|snippet)" ;;
     esac
   fi
-  mmfs_ensure_vault
-  mkdir -p "$MM_VAULT/brain/$domain"
+  mm_path_component "$domain" && mm_path_syntax "$title" || mm_die "invalid domain or title"
   local file; file="$(mmfs_note_path "$domain" "$title")"
+  mm_path_component "$(mmfs_sanitize_title "$title")" || mm_die "invalid title"
+  mm_path_require "$file"
+  mmfs_ensure_vault || mm_die "cannot initialize vault"
+  mkdir -p "$MM_VAULT/brain/$domain" || mm_die "cannot create domain"
   [ -f "$file" ] && mm_die "note already exists: $title ($file). Use append instead."
   local today; today="$(mmfs_today)"
   local title_clean; title_clean="$(mmfs_sanitize_title "$title")"
@@ -298,6 +298,7 @@ mmfs_daily_path() {
 
 mmfs_daily() {
   local f; f="$(mmfs_daily_path)"
+  mm_path_require "$f"
   local today; today="$(mmfs_today)"
   mkdir -p "$(dirname "$f")"
   [ -f "$f" ] || {
@@ -309,6 +310,7 @@ mmfs_daily() {
 mmfs_daily_append() {
   local content="$1"
   local f; f="$(mmfs_daily_path)"
+  mm_path_require "$f"
   mkdir -p "$(dirname "$f")"
   [ -f "$f" ] || mmfs_daily >/dev/null
   { printf '\n%s\n' "$content"; } >> "$f"
@@ -830,7 +832,7 @@ mmfs_tag() {
 # Backlinks: files referencing [[Title. Approximate (aliases not resolved).
 mmfs_backlinks() {
   local ref="$1"
-  local file; file="$(mmfs_locate "$ref")"
+  local file; file="$(mmfs_locate "$ref")" || return 1
   local title; title="$(mmfs_get_prop "$file" title 2>/dev/null)"
   [ -n "$title" ] || title="$(mmfs_sanitize_title "$ref")"
   local key="[[$title"
@@ -901,6 +903,9 @@ mmfs_target_exists() {
   if find "$MM_VAULT/brain" -type f -name "$target.md" 2>/dev/null | grep -q .; then
     return 0
   fi
+  mm_path_syntax "$target" || return 1
+  mm_path_resolve "$MM_VAULT/$target" >/dev/null || return 1
+  mm_path_resolve "$MM_VAULT/$target.md" >/dev/null || return 1
   if [ -f "$MM_VAULT/daily/$target.md" ]; then
     return 0
   fi
@@ -922,37 +927,21 @@ mmfs_unresolved() {
   rm -f "$tmp"
 }
 
-# Return 0 if path contains a '..' segment (potential traversal).
-mmfs_has_dotdot() {
-  local p="$1" seg oldifs="$IFS"
-  IFS='/'
-  set -f
-  for seg in $p; do
-    if [ "$seg" = ".." ]; then IFS="$oldifs"; set +f; return 0; fi
-  done
-  IFS="$oldifs"; set +f
-  return 1
-}
-
 mmfs_move() {
-  local ref="$1" to="$2"
-  local file; file="$(mmfs_locate "$ref")"
+  local ref="$1" to="$2" file dest parent
+  file="$(mmfs_locate "$ref")"
   [ -n "$file" ] || mm_die "note not found: $ref"
-  local realvault; realvault="$(cd "$MM_VAULT" && pwd)"
-  local dest="$realvault/$to"
+  [ -n "$to" ] || mm_die "missing destination"
+  case "$to" in /*) dest="$to" ;; *) dest="$MM_VAULT/$to" ;; esac
   if [[ "$to" == */ ]] || [ -d "$dest" ]; then
-    dest="$dest/$(basename "$file")"
+    dest="${dest%/}/${file##*/}"
   fi
-  mmfs_has_dotdot "$to" && mm_die "refusing path with parent reference: $to"
-  local parent; parent="$(dirname "$dest")"
-  mkdir -p "$parent"
-  local realdest; realdest="$(cd "$parent" && pwd)/$(basename "$dest")"
-  case "$realdest" in
-    "$realvault"|"$realvault"/*) : ;;
-    *) mm_die "refusing to move outside vault: $to" ;;
-  esac
-  mv "$file" "$realdest"
-  mm_log "moved (basename preserved; links stay valid): ${file#"$realvault"/} -> ${realdest#"$realvault"/}"
+  mm_path_require "$dest"
+  [ ! -e "$dest" ] || mm_die "destination already exists"
+  parent="${dest%/*}"
+  mkdir -p "$parent" || mm_die "cannot create destination"
+  mv "$file" "$dest" || mm_die "move failed"
+  mm_log "moved: ${file#"$MM_VAULT"/} -> ${dest#"$MM_VAULT"/}"
 }
 
 mmfs_rename() {
@@ -960,11 +949,14 @@ mmfs_rename() {
   local file; file="$(mmfs_locate "$ref")"
   [ -n "$file" ] || mm_die "note not found: $ref"
   local clean; clean="$(mmfs_sanitize_title "$newname")"
+  mm_path_syntax "$newname" && mm_path_component "$clean" || mm_die "invalid title"
   local dest; dest="$(dirname "$file")/$clean.md"
+  mm_path_require "$dest"
   [ "$file" = "$dest" ] && { mm_log "name unchanged"; return 0; }
   # Capture old wikilink keys (stem, title, aliases) before the file moves.
   local old_keys; old_keys="$(mm_wikilink_keys_for_file "$file")"
-  mv "$file" "$dest"
+  [ ! -e "$dest" ] || mm_die "destination already exists"
+  mv "$file" "$dest" || mm_die "rename failed"
   # Update the destination's frontmatter title to the new sanitized title.
   mmfs_set_prop "$dest" title "$clean"
   # Rewrite [[Old]] / [[Old|label]] across brain/ and daily/.

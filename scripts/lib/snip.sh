@@ -198,15 +198,18 @@ mm_snip_new() {
   [ -n "$desc" ] || mm_die "usage: snip new \"<description>\" --command \"...\""
   [ -n "$cmd" ] || mm_die "snip new: --command is required and must be non-empty"
   printf '%s' "$cmd" | grep -q '```' && mm_die "snip new: command must not contain a markdown fence"
-  mmfs_ensure_vault
   local title_clean hit dest
   title_clean="$(mmfs_sanitize_title "$desc")"
   hit="$(mmfs_find_note "$title_clean")"
   if [ -n "$hit" ] && [ -f "$hit" ]; then
     mm_die "snippet already exists: $title_clean ($hit)"
   fi
-  mkdir -p "$MM_VAULT/brain/snippets"
+  mm_path_component "$title_clean" && mm_path_syntax "$desc" || mm_die "invalid snippet name"
   dest="$(mmfs_note_path snippets "$title_clean")"
+  mm_path_require "$dest"
+  [ ! -e "$dest" ] || mm_die "snippet already exists"
+  mmfs_ensure_vault || mm_die "cannot initialize vault"
+  mkdir -p "$MM_VAULT/brain/snippets" || mm_die "cannot create snippets directory"
   local today
   today="$(mmfs_today)"
   {

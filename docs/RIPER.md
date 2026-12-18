@@ -1259,3 +1259,4 @@ mode so distill provenance closes the loop.
 - Innovate and plan chose shared physical path checks over string prefixes,
   preserving the Bash 3.2 runtime and explicit fixture roots.
 - Execute S-01 validates references, write destinations and scan roots.
+- Review S-01 caught a trusted root containing a parent segment in the release harness. Validate only the untrusted suffix and check the physical result.

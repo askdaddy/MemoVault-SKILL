@@ -18,6 +18,7 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 - Enforce physical vault boundaries on note references, creation, moves,
   link rewrites, indexes and local observation files. Validate the evaluation
   fixture separately and reject unsafe destinations before creating folders.
+  Accept normalized parent segments in the configured vault root only.
 
 ## [0.11.0] - 2026-12-16
 

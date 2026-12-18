@@ -46,8 +46,11 @@ mmfs_find_note() {
 # Resolve a supplied title or path. An invalid path never falls back to a title.
 mmfs_locate() {
   local arg="$1" path
-  [ -n "$arg" ] && mm_path_syntax "$arg" || return 1
-  case "$arg" in /*) path="$arg" ;; *) path="$MM_VAULT/$arg" ;; esac
+  [ -n "$arg" ] || return 1
+  case "$arg" in
+    /*) path="$arg" ;;
+    *) mm_path_syntax "$arg" || return 1; path="$MM_VAULT/$arg" ;;
+  esac
   if [ -f "$path" ]; then
     mm_path_resolve "$path"
   elif [ -f "$path.md" ]; then

@@ -63,9 +63,11 @@ mm_path_root() {
 # Compare on a directory boundary. Keep the configured spelling for logs.
 mm_path_resolve() {
   local path="$1" physical
-  mm_path_syntax "$path" || return 1
+  # A trusted root may include a parent segment. Only the reference
+  # beneath that root is user data.
   case "$path" in
-    "$MM_VAULT"|"$MM_VAULT"/*|"$MM_PHYSICAL"|"$MM_PHYSICAL"/*) ;;
+    "$MM_VAULT"|"$MM_VAULT"/*) mm_path_syntax "${path#"$MM_VAULT"}" || return 1 ;;
+    "$MM_PHYSICAL"|"$MM_PHYSICAL"/*) mm_path_syntax "${path#"$MM_PHYSICAL"}" || return 1 ;;
     *) return 1 ;;
   esac
   physical="$(mm_path_physical "$path")" || return 1

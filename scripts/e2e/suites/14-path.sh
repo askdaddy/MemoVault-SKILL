@@ -2,7 +2,8 @@
 # All paths, including the sibling control, are disposable harness fixtures.
 path_suite() {
   local root="$E2E_ROOT/path test" rel file initial saved ctl dest
-  local E2E_VAULT="$root/notes" other="$root/notes-control"
+  mkdir -p "$root/anchor"
+  local E2E_VAULT="$root/anchor/../notes" other="$root/notes-control"
   mkdir -p "$other"
   ctl="$other/control.md"
   echo "untouched" > "$ctl"

@@ -11,13 +11,26 @@ printf 'keep\n' > "$rel/home/.codex/AGENTS.md"
 cat > "$rel/bin/gh" <<'GH'
 #!/usr/bin/env bash
 echo "$*" >> "$REL/network"
+if [ "$4" = "repos/askdaddy/MemoVault-SKILL/immutable-releases" ]; then
+  echo "${TEST_POLICY-false}"
+  exit 0
+fi
+if [ "$1 $2" = "release verify" ]; then
+  [ "${TEST_ATTESTED-1}" = 1 ] || exit 1
+  printf 'pkg:github/%s@%s\t%s\n' "${TEST_PACKAGE-askdaddy/memovault-skill}" \
+    "${TEST_SUBJECT_TAG-$3}" "${TEST_SUBJECT_SHA-$TEST_SHA}"
+  exit 0
+fi
+if [[ "$*" == *'.immutable == true'* ]]; then
+  [ "${TEST_IMMUTABLE-1}" = 1 ] || exit 0
+fi
 [ "$4" = "repos/askdaddy/MemoVault-SKILL/releases/latest" ] ||
-  [ "$4" = "repos/askdaddy/MemoVault-SKILL/releases/tags/v0.10.0" ] || exit 1
+  [ "$4" = "repos/askdaddy/MemoVault-SKILL/releases/tags/${TEST_TAG-v0.10.0}" ] || exit 1
 printf '%s\n' "${TEST_TAG-v0.10.0}"
 GH
 cat > "$rel/bin/git" <<'GIT'
 #!/usr/bin/env bash
-sha=1234567890123456789012345678901234567890
+sha="${TEST_SHA-487947dc30073b7f864debb331043fdd8111eb16}"
 case "$1" in
   ls-remote)
     printf '%s\t%s\n' 0000000000000000000000000000000000000001 "$4"
@@ -49,7 +62,7 @@ assert_exit_nonzero "reject malformed pin" release_mm upgrade --version main
 assert_exit_nonzero "reject unavailable pin" release_mm upgrade --version 0.8.0
 TEST_TAG=v0.10.0-rc assert_exit_nonzero "ignore prerelease" release_mm check-update
 TEST_TAG='' assert_exit_nonzero "missing release fails closed" release_mm check-update
-assert_contains "$(release_mm check-update)" "status=update-available installed=0.9.9 tag=v0.10.0 commit=1234567890123456789012345678901234567890" "resolve annotated tag"
+assert_contains "$(release_mm check-update)" "status=update-available installed=0.9.9 tag=v0.10.0 commit=487947dc30073b7f864debb331043fdd8111eb16" "resolve annotated tag"
 assert_contains "$(release_mm upgrade --dry-run)" "dry-run: no changes" "preview"
 assert_eq no "$([ -d "$rel/home/.agents/backups" ] && echo yes || echo no)" "preview creates no backup"
 TEST_COMMIT=invalid assert_exit_nonzero "reject moved tag" release_mm upgrade

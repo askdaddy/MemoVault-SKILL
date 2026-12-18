@@ -208,7 +208,8 @@ The resulting file is plain markdown that humans can also open in Obsidian.
 `install/lib/resolve.sh` compares canonical version components as decimal
 strings. `install/lib/release.sh` resolves GitHub's latest or exact published
 Release, rejects drafts and prereleases, and resolves its tag through git.
-Lookup failure stops the operation. A local checkout is an explicit opt-in.
+Upgrades verify the two legacy SHA pins or an immutable release and its
+signed repository, tag and commit. Lookup or verification failure stops the operation. A local checkout is an explicit opt-in.
 
 `install/lib/upgrade.sh` verifies native downloads against the resolved
 commit or delegates to skills.sh and verifies its global lock. Both paths

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # install/install.sh - install MemoVault into the canonical source location and
 # inject pointer stubs into one or more coding agents.
-# Dual-mode: local checkout uses this tree; curl|bash syncs a git cache then
-# re-execs. Bash 3.2 compatible. No emoji.
+# Requires a complete local checkout or installed skill. Bash 3.2 compatible.
 
 set -uo pipefail
 
@@ -20,7 +19,7 @@ mm_is_full_tree() {
     && [ -f "$r/scripts/memovault.sh" ]
 }
 
-# When BASH_SOURCE is a real file (not stdin / curl|bash), resolve HERE + ROOT.
+# Resolve the checkout or installed tree from the file on disk.
 HERE=""
 ROOT=""
 _mm_src="${BASH_SOURCE[0]:-}"
@@ -32,50 +31,8 @@ if [ -n "$_mm_src" ] && [ -f "$_mm_src" ]; then
 fi
 unset _mm_src
 
-# Remote mode: no complete tree beside this script (typical: curl | bash).
-# Sync cache repo, then exec the real installer from that tree.
-if ! mm_is_full_tree "${ROOT:-}"; then
-  command -v git >/dev/null 2>&1 \
-    || mm_die "git is required for remote install; install git, or clone the repo and run ./install/install.sh locally"
-
-  _mm_cache="${MEMOVAULT_CACHE_REPO:-$HOME/.cache/memovault/repo}"
-  _mm_url="${MEMOVAULT_REPO_URL:-https://github.com/askdaddy/MemoVault-SKILL.git}"
-  _mm_ref="${MEMOVAULT_REF:-}"
-  if [ -z "$_mm_ref" ]; then
-    _mm_latest="$(curl -fsSL --max-time 30 -o /dev/null -w '%{url_effective}' \
-      https://github.com/askdaddy/MemoVault-SKILL/releases/latest)" ||
-      mm_die "cannot resolve the latest release"
-    _mm_ref="${_mm_latest##*/}"
-    [[ "$_mm_ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || mm_die "invalid release tag"
-  fi
-
-  if [ -d "$_mm_cache/.git" ]; then
-    mm_note "remote: updating $_mm_cache ($_mm_ref)"
-    [ "$(git -C "$_mm_cache" remote get-url origin)" = "$_mm_url" ] ||
-      mm_die "unexpected remote in cache"
-    git -C "$_mm_cache" fetch --depth 1 origin "$_mm_ref" ||
-      mm_die "cannot fetch $_mm_ref"
-    git -C "$_mm_cache" checkout -q --detach FETCH_HEAD ||
-      mm_die "cannot check out $_mm_ref"
-  else
-    if [ -e "$_mm_cache" ]; then
-      mm_die "cache path exists but is not a git repo: $_mm_cache (remove it or set MEMOVAULT_CACHE_REPO)"
-    fi
-    mm_note "remote: cloning $_mm_url ($_mm_ref) -> $_mm_cache"
-    mkdir -p "$(dirname "$_mm_cache")"
-    git clone --depth 1 --branch "$_mm_ref" "$_mm_url" "$_mm_cache" \
-      || mm_die "git clone failed"
-  fi
-
-  mm_is_full_tree "$_mm_cache" \
-    || mm_die "remote cache is incomplete after sync: $_mm_cache"
-
-  if [[ "$_mm_ref" == v[0-9]* ]]; then
-    [ "v$(cat "$_mm_cache/VERSION")" = "$_mm_ref" ] || mm_die "tag and VERSION disagree"
-  fi
-  mm_note "remote: re-exec $_mm_cache/install/install.sh"
-  exec "$_mm_cache/install/install.sh" "$@"
-fi
+# A partial installer cannot verify its own provenance or dependency tree.
+mm_is_full_tree "$ROOT" || mm_die "use a verified checkout or a pinned skills.sh installation"
 
 . "$HERE/targets.sh"
 # Shared resolve helpers (version pick, env vault parse). Re-defines mm_is_full_tree.
@@ -105,9 +62,6 @@ mm_usage() {
   cat <<'USAGE'
 install.sh - install MemoVault and inject it into agents.
 
-One-line (no local clone; requires git):
-  curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
-
 Usage:
   install.sh [--source <dir>] [--vault <dir>] [--force] [--dry-run]
              [--source-only] [--register-vault] [--inline] [--verify]
@@ -115,8 +69,7 @@ Usage:
              [--agent <name> ... | --all]
 
   With no flags, defaults to --all (install source + inject every supported
-  agent). When this script is not run from a full repo checkout (e.g. curl |
-  bash), it syncs ~/.cache/memovault/repo then re-execs from that tree.
+  agent). Run from a verified checkout or installed tree.
 
 Options:
   --source <dir>     skill source dir (default ~/.agents/skills/memovault)
@@ -142,11 +95,6 @@ Options:
   --no-pull          offline mode using complete local trees (also MEMOVAULT_DEV_REPO)
   --reset-env        rewrite env.sh (default vault ~/.agent-memo-vault, or --vault)
   -h | --help        show this help
-
-Env (remote / curl | bash):
-  MEMOVAULT_CACHE_REPO   clone dir (default ~/.cache/memovault/repo)
-  MEMOVAULT_REPO_URL     git URL (default github.com/askdaddy/MemoVault-SKILL.git)
-  MEMOVAULT_REF          explicit override (default latest stable release)
 
 Supported agents: claude, pi, codex, opencode, crush, gemini, cline, cursor,
 trae, copilot.
@@ -596,7 +544,7 @@ if [ "$DO_UPGRADE" = 1 ]; then
 fi
 
 if [ -z "$AGENTS" ] && [ "$DO_SOURCE_ONLY" = 0 ] && [ "$DO_REGISTER" = 0 ]; then
-  # No flags: default to --all (needed for curl | bash with no args).
+  # Preserve the native installer default.
   AGENTS="$(mm_target_list | tr '\n' ' ')"
 fi
 

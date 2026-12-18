@@ -179,7 +179,7 @@ mm_cmd_upgrade() {
     fi
   fi
   if [ -z "$installer" ] || [ ! -f "$installer" ]; then
-    mm_die "upgrade: installer not found (re-run curl|bash install or ./install/install.sh --upgrade from a checkout)"
+    mm_die "upgrade: installer not found (use ./install/install.sh --upgrade from a verified checkout)"
   fi
   if [ -z "${MEMOVAULT_SOURCE:-}" ] && [ ! -e "$MM_SOURCE/.git" ]; then
     export MEMOVAULT_SOURCE="$MM_SOURCE"

@@ -7,8 +7,8 @@ one or more coding agents.
 
 - Bash, `find`, `awk`, `mv`, `mktemp`. `rg` (ripgrep) recommended; `grep` is the
   fallback for search.
-- `git` is required for the one-line remote install (`curl | bash`). A local
-  checkout install does not need network git operations at install time.
+- Use git and an authenticated GitHub CLI with `gh release verify` for
+  new releases. Normal vault commands remain offline.
 - `jq` only for the optional `--register-vault` step (the helper itself does not
   need it).
 - Obsidian is optional. Install it only if you want to browse the vault in the
@@ -30,11 +30,15 @@ maintained.
   are written. Override with `AGENT_MEMO_VAULT`.
 - **Adapter stub** = the small file dropped into each agent's rules/skill
   location. It points to the skill source so there is one source of truth.
-- **Cache repo** (remote install only) = `~/.cache/memovault/repo` by default.
-  The one-line installer clones or updates this tree, then runs the real
-  `install.sh` from it. `.source-origin` records the path for explicit offline use.
 
 ## 3. Install
+
+Verify a release before installing or running any file from it. From
+v0.11.1 onward require an immutable release. Use `gh release verify <tag>
+--repo askdaddy/MemoVault-SKILL` and compare the signed repository,
+tag and SHA to the checkout and skills.sh lock. Stop on any mismatch or
+missing proof. The two historical releases predate attestations. Their
+reviewed commit pins are listed in the [release guide](RELEASE.md).
 
 ### Global Codex via skills.sh
 
@@ -52,37 +56,16 @@ agent rules or scaffold a vault. The runtime uses the default path or
 `AGENT_MEMO_VAULT`. For existing installations use section 8. Direct
 reinstallation can remove local files such as `env.sh`.
 
-### Native one-line install
+### Native installation
 
-No prior `git clone` of this repository is required:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
-```
-
-With no flags, this defaults to `--all` (install skill source + inject every
-supported agent). Custom flags need `bash -s`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash -s -- --agent cursor
-curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash -s -- --source-only
-```
-
-How it works: if `install.sh` is not running from a full checkout, it syncs
-`$MEMOVAULT_CACHE_REPO` (default `~/.cache/memovault/repo`) from
-`$MEMOVAULT_REPO_URL` at `$MEMOVAULT_REF` (default latest stable release tag), then `exec`s that
-tree's `install/install.sh`. Running `./install/install.sh` inside a clone
-skips the remote sync and uses the working tree.
-
-| Env | Meaning | Default |
-|---|---|---|
-| `MEMOVAULT_CACHE_REPO` | Clone directory for remote mode | `~/.cache/memovault/repo` |
-| `MEMOVAULT_REPO_URL` | Git remote URL | `https://github.com/askdaddy/MemoVault-SKILL.git` |
-| `MEMOVAULT_REF` | Explicit branch or tag override | Latest stable tag |
+Use a complete verified checkout for adapter injection. The installer
+rejects standalone scripts and input from a pipe. Overrides for a bootstrap
+repository or ref are no longer used. Explicit offline development can
+still select a trusted local tree. Never run an unreviewed development tree.
 
 ## 4. Commands
 
-Run from the repository root (or rely on the one-line path above).
+Run from the verified repository root.
 
 ```bash
 # No flags: same as --all
@@ -223,8 +206,9 @@ Restart your agent after injection so it reloads skills/rules.
 
 ## 8. Upgrade
 
-`version` and `preflight` are offline. Network operations need git and
-either an authenticated GitHub CLI or curl and Node.js when gh is absent.
+`version` and `preflight` are offline. Upgrades require git. For releases
+after v0.11.0 the GitHub CLI must validate the signed release subject.
+The curl and Node.js fallback can look up historical pinned releases only.
 If there is a global skills.sh lock, Node.js checks its ownership. A
 managed install also needs npx. Keep credentials out of configuration files.
 
@@ -237,16 +221,11 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" upgrade --version 0.11.0
 ```
 
-For an installation older than 0.11.0, first run the **new** installer
-from a checkout of the target release. This preserves the existing global
-installation settings and uses skills.sh when its lock owns MemoVault.
-
-```bash
-git clone --branch v0.11.0 --depth 1 https://github.com/askdaddy/MemoVault-SKILL.git
-cd MemoVault-SKILL
-./install/install.sh --upgrade --version 0.11.0 --dry-run
-./install/install.sh --upgrade --version 0.11.0
-```
+When migrating from an older installer, start in a verified checkout of
+the new release. Run `./install/install.sh --upgrade --dry-run` followed
+by `./install/install.sh --upgrade`. An older helper cannot retroactively
+verify the first upgrade. The new installer compares the full skills.sh
+tree with a git archive of the verified commit before invoking the new helper.
 
 - `check-update` prints `status=current|update-available|ahead`, installed
   version, tag and commit. A lookup failure returns nonzero. Pinning

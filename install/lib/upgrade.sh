@@ -33,6 +33,10 @@ JS
 
 mm_validate_release_tree() {
   local tree="$1" file
+  local links
+  [ -d "$tree" ] && [ ! -L "$tree" ] || return 1
+  links="$(find "$tree" -type l -print)" || return 1
+  [ -z "$links" ] || return 1
   mm_is_full_tree "$tree" && [ -x "$tree/scripts/memovault.sh" ] &&
     [ "$(mm_version_of "$tree")" = "${RELEASE_TAG#v}" ] &&
     [ "$(awk '/^version: / {print $2}' "$tree/SKILL.md")" = "${RELEASE_TAG#v}" ] ||
@@ -44,6 +48,9 @@ mm_validate_release_tree() {
               "$tree"/install/install.sh "$tree"/install/lib/*.sh; do
     bash -n "$file" || return 1
   done
+  if [ "$(mm_vercmp "${RELEASE_TAG#v}" 0.11.0)" = newer ]; then
+    [ -s "$tree/scripts/lib/path.sh" ] || return 1
+  fi
   if [ "$(mm_vercmp "${RELEASE_TAG#v}" 0.11.0)" != older ]; then
     for file in scripts/lib/trace.awk install/lib/release.sh install/lib/upgrade.sh; do
       [ -s "$tree/$file" ] || return 1
@@ -54,7 +61,7 @@ mm_validate_release_tree() {
 mm_upgrade_rollback() {
   local result=$?
   trap - EXIT HUP INT TERM
-  if [ "$result" != 0 ] && [ -d "$backup/source" ]; then
+  if [ "$result" != 0 ] && [ -n "$backup" ] && [ -d "$backup/source" ]; then
     mm_log "upgrade failed, restoring backup at $backup"
     if [ -e "$SOURCE" ]; then
       mv "$SOURCE" "$backup/failed" || { mm_log "manual recovery required"; exit 1; }
@@ -101,16 +108,15 @@ mm_release_upgrade() (
   stage="$(mktemp -d "$backups/.memovault-stage.XXXXXX")" || exit 1
   trap mm_upgrade_rollback EXIT
   trap 'exit 1' HUP INT TERM
-  if [ "$owner" = native ]; then
-    git init -q "$stage/repo" &&
-      git -C "$stage/repo" fetch -q --depth=1 "$MM_REMOTE" "refs/tags/$RELEASE_TAG" &&
-      [ "$(git -C "$stage/repo" rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA" ] ||
-        mm_die "downloaded tag does not match the selected commit"
-    mkdir "$stage/source" &&
-      git -C "$stage/repo" archive "$RELEASE_SHA" | tar -xf - -C "$stage/source" ||
-        mm_die "cannot stage release"
-    mm_validate_release_tree "$stage/source" || mm_die "inconsistent release tree"
-  fi
+  # Always fetch a reference tree before touching the installed skill.
+  git init -q "$stage/repo" &&
+    git -C "$stage/repo" fetch -q --depth=1 "$MM_REMOTE" "refs/tags/$RELEASE_TAG" &&
+    [ "$(git -C "$stage/repo" rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA" ] ||
+      mm_die "downloaded tag does not match the selected commit"
+  mkdir "$stage/source" &&
+    git -C "$stage/repo" archive "$RELEASE_SHA" | tar -xf - -C "$stage/source" ||
+      mm_die "cannot stage release"
+  mm_validate_release_tree "$stage/source" || mm_die "inconsistent release tree"
 
   backup="$(mktemp -d "$backups/memovault-$current.XXXXXX")" || exit 1
   if [ "$owner" = skills.sh ]; then
@@ -128,6 +134,10 @@ mm_release_upgrade() (
     mv "$stage/source" "$SOURCE" || exit 1
   fi
   mm_validate_release_tree "$SOURCE" || mm_die "installed release verification failed"
+  if [ "$owner" = skills.sh ]; then
+    diff -qr "$stage/source" "$SOURCE" >/dev/null ||
+      mm_die "installed files differ from the verified commit"
+  fi
   for config in env.sh .source-origin; do
     if [ -f "$backup/source/$config" ]; then
       cp -p "$backup/source/$config" "$SOURCE/$config" || exit 1

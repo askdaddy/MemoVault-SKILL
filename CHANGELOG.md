@@ -15,6 +15,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Security
 
+- Verify historical commit pins or signed GitHub Release attestations and
+  immutable tags before upgrades. Compare skills.sh files with the selected
+  commit before running them. Require a complete trusted installer tree.
+  Check repository immutability before tagging and verify after publication.
+
 - Enforce physical vault boundaries on note references, creation, moves,
   link rewrites, indexes and local observation files. Validate the evaluation
   fixture separately and reject unsafe destinations before creating folders.

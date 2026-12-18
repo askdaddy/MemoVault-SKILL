@@ -79,7 +79,8 @@ without Obsidian.
 `version` and `preflight` work offline. Only an explicit development tree
 (`MEMOVAULT_DEV_REPO`) can produce a local version hint during preflight.
 Check for a published stable GitHub Release only on request. Get user
-approval for installation or rollback.
+approval for installation or rollback. Use the reviewed historical pins
+or a verified immutable release. Stop on missing or mismatched proof.
 
 ```bash
 "$MM" version

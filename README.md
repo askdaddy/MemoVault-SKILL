@@ -64,7 +64,7 @@ native `.ps1` implementation is provided or maintained.
 ## Quick start
 
 For a **fresh global Codex install** with [skills.sh](https://skills.sh),
-select just MemoVault at the published tag. For an existing installation,
+[verify the release first](docs/INSTALL.md#3-install) and select just MemoVault at its tag. For an existing installation,
 follow [Upgrade](docs/INSTALL.md#8-upgrade) to preserve local settings.
 
 ```bash
@@ -79,10 +79,7 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 The native installer also sets up the vault and agent rules.
 
 ```bash
-# One-line install (requires git); no flags => install source + all agents
-curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
-
-# From a local checkout (same default)
+# From a verified checkout. No flags selects all supported agents.
 ./install/install.sh
 ./install/install.sh --register-vault   # optional: register vault in Obsidian for browsing
 ./install/install.sh --verify           # read-only health check
@@ -92,7 +89,6 @@ Useful variants:
 
 ```bash
 ./install/install.sh --agent cursor
-# or: curl .../install/install.sh | bash -s -- --agent cursor
 ./install/install.sh --upgrade          # latest stable release, keep local settings
 ```
 

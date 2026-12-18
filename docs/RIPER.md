@@ -1260,3 +1260,10 @@ mode so distill provenance closes the loop.
   preserving the Bash 3.2 runtime and explicit fixture roots.
 - Execute S-01 validates references, write destinations and scan roots.
 - Review S-01 caught a trusted root containing a parent segment in the release harness. Validate only the untrusted suffix and check the physical result.
+- S-02 uses pinned commits for the two historical releases. New releases
+  require an immutable GitHub Release and a verified subject for the fixed
+  repository, tag and SHA. Stage the same commit for both installer paths.
+  Retire the unverified remote bootstrap. No repository setting is changed.
+- Review S-02 covered 50 offline assertions on macOS and isolated real skills.sh
+  installation, upgrade and rollback between the two historical releases.
+  Future release proofs use a transport fixture until publication.

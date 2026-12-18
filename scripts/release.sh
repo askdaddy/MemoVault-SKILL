@@ -75,6 +75,7 @@ run_gates() {
   local baseline previous linux_pid result=0
   baseline="$(mm_release_tag '')"
   previous="$(mm_tag_commit "$baseline")"
+  mm_verify_release "$baseline" "$previous" || fail "untrusted baseline release"
   [ "$(mm_vercmp "$version" "${baseline#v}")" = newer ] || fail "version must exceed $baseline"
   [ "$(git rev-parse "$baseline^{commit}")" = "$previous" ] || fail "fetch the published tag first"
   [ "$(uname -s)" = Darwin ] || fail "run on macOS with Docker for the Linux gate"
@@ -108,8 +109,11 @@ publish() {
   local baseline previous existing
   baseline="$(mm_release_tag '')"
   previous="$(mm_tag_commit "$baseline")"
+  mm_verify_release "$baseline" "$previous" || fail "untrusted baseline release"
   [ -s "$report" ] && [ "$(tail -1 "$report")" = "verified $sha $tag $baseline $previous" ] ||
     fail "run verify on this SHA with the current stable baseline first"
+  mm_release_policy_enabled ||
+    fail "repository release immutability must be enabled before tagging"
   existing="$(git ls-remote "$MM_REMOTE" "refs/tags/$tag" "refs/tags/$tag^{}")"
   if [ -n "$existing" ]; then
     [ "$(mm_tag_commit "$tag")" = "$sha" ] || fail "conflicting remote tag"
@@ -131,10 +135,12 @@ publish() {
     grep -E '^(Darwin |Linux |=== e2e summary|protocol=|hit_at_k=|top1=|per_case_and_ledger=)' "$report"
     printf '```\n'
   } >> "$tmp/public"
-  gh release create "$tag" --repo "$MM_REPO" --verify-tag --target "$sha" --latest \
+  GH_HOST=github.com gh release create "$tag" --repo "$MM_REPO" --verify-tag --target "$sha" --latest \
     --title "MemoVault $tag" --notes-file "$tmp/public"
   [ "$(mm_release_tag '')" = "$tag" ] && [ "$(mm_release_tag "$version")" = "$tag" ] &&
     [ "$(mm_tag_commit "$tag")" = "$sha" ] || fail "verify published release on GitHub"
+  mm_verify_release "$tag" "$sha" ||
+    fail "Release created but verification is pending or failed. Check the existing release before proceeding"
   remote_main
   echo "published=$tag commit=$sha"
 }

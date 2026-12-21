@@ -13,6 +13,13 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-21
+
+### Changed
+
+- Pin installation and upgrade examples to v0.11.1. The new helper checks
+  GitHub Release attestations for v0.11.1 and later targets.
+
 ### Security
 
 - Identify the skills.sh installation by directory identity even with an

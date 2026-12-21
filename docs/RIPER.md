@@ -1280,3 +1280,18 @@ mode so distill provenance closes the loop.
 - Integration review caught an alternate spelling of the same install
   directory in the release harness. Match filesystem identity for skills.sh
   ownership. Exercise literal paths in configuration and graph results.
+
+### 2026-12-21 - Publish v0.11.1
+
+- Research confirmed the v0.11.0 baseline and the isolated S-01 through
+  S-04 results. Repository immutability was initially off.
+- Innovate kept the metadata in the security PR so the reviewed tree can
+  be tested and published directly from the resulting main commit.
+- Plan approved an immutable release after both platform checks and the
+  20-case comparison, followed by proof and external rating checks.
+- Execute enabled repository immutability, synchronized the version and
+  installation examples, and dated the security notes. Keep the historical
+  commit pins and the local skill installation unchanged.
+- Review checked the release metadata and Bash syntax. The final merge
+  commit and platform results belong in the GitHub Release. Verify the
+  signed subject separately after publication.

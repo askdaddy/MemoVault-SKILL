@@ -13,6 +13,7 @@ mm_obs_log() {
   [ -n "${MM_VAULT:-}" ] || return 0
   dir="$(mm_obs_dir)"
   p="$(mm_obs_ledger_path)"
+  mm_path_require "$p"
   mkdir -p "$dir" 2>/dev/null || { mm_log "obs: cannot mkdir $dir"; return 0; }
   line="ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   while [ $# -gt 0 ]; do
@@ -162,9 +163,9 @@ mm_obs_suggest() {
     [ "$heat" = evergreen ] && continue
     bl=0
     if command -v rg >/dev/null 2>&1; then
-      bl="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -cv "^$file\$" || true)"
+      bl="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxcv -- "$file" || true)"
     else
-      bl="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -cv "^$file\$" || true)"
+      bl="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxcv -- "$file" || true)"
     fi
     if [ $((cite_n + read_n)) -ge 3 ] || [ "$fb_net" -ge 2 ] || [ "${bl:-0}" -ge 2 ]; then
       printf 'suggest=promote title=%s cites_30d=%s reads_30d=%s feedback_net=%s backlinks=%s\n' \
@@ -308,6 +309,29 @@ mm_obs_note_has_provenance() {
 
 mm_obs_snap_path() { printf '%s/health-snap.log' "$(mm_obs_dir)"; }
 
+# Snapshot deltas use an explicit field list. Accept only bounded canonical
+# decimal integers before shell arithmetic. The old -1 rate sentinel is valid.
+mm_obs_snapshot_integer() {
+  local key="$1" value="$2" re='^(0|[1-9][0-9]{0,17})$' LC_ALL=C
+  case "$key:$value" in
+    recall_hit_rate:-1|use_rate:-1|kind_other_pct:-1) return 0 ;;
+  esac
+  [[ "$value" =~ $re ]]
+}
+
+mm_obs_delta() {
+  local line="$1" key="$2" current="$3" old result=-
+  case " $line" in
+    *" $key="*" $key="*) old="" ;;
+    *) old="$(mm_obs_field "$line" "$key")" ;;
+  esac
+  if mm_obs_snapshot_integer "$key" "$old" &&
+     mm_obs_snapshot_integer "$key" "$current"; then
+    result=$((current - old))
+  fi
+  printf 'delta_%s=%s\n' "$key" "$result"
+}
+
 # Integer percent, or -1 when den is 0.
 mm_obs_pct() {
   local num="${1:-0}" den="${2:-0}"
@@ -433,9 +457,9 @@ EOF
       title="$(mmfs_get_prop "$f" title)"
       [ -n "$title" ] || title="$(basename "$f" .md)"
       if command -v rg >/dev/null 2>&1; then
-        hits="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -v "^$f\$" || true)"
+        hits="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxv -- "$f" || true)"
       else
-        hits="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -v "^$f\$" || true)"
+        hits="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxv -- "$f" || true)"
       fi
       [ -z "$hits" ] && orphan_count=$((orphan_count + 1))
     done <<EOF
@@ -462,7 +486,7 @@ EOF
   local ledger_status=missing invalid_ts=0 future_ts=0
   local trace_tmp=/dev/null
   local miss_tmp="" cap_tmp="" cite_tmp="" read_tmp="" skill_tmp=""
-  local in_cur ev_title found rt ct snap last_snap oldv snap_tmp snap_n curv comparable
+  local in_cur ev_title found rt ct snap last_snap snap_tmp snap_n window_snap
   local hr_s n1_s n4_s ur_s
   p="$(mm_obs_ledger_path)"
   if [ -e "$p" ]; then
@@ -737,20 +761,25 @@ EOF
     last_snap="$(tail -1 "$snap" 2>/dev/null || true)"
   fi
   if [ -n "$last_snap" ]; then
-    for k in notes_total recall_hit_rate recall_7d cite_7d read_7d use_rate orphan_pct kind_other_pct wide_query_7d capture_after_miss_7d skill_reuse moc_count; do
-      oldv="$(mm_obs_field "$last_snap" "$k")"
-      eval "curv=\$$k"
-      comparable=1
-      case "$k" in
-        notes_total|orphan_pct|kind_other_pct|moc_count) ;;
-        *) [ "$(mm_obs_field "$last_snap" window_mode)" = rolling_168h ] || comparable=0 ;;
-      esac
-      if [ -z "$oldv" ] || [ "$comparable" = 0 ]; then
-        printf 'delta_%s=-\n' "$k"
-      else
-        printf 'delta_%s=%s\n' "$k" "$((curv - oldv))"
-      fi
-    done
+    window_snap=""
+    case " $last_snap" in
+      *" window_mode="*" window_mode="*) ;;
+      *) if [ "$(mm_obs_field "$last_snap" window_mode)" = rolling_168h ]; then
+           window_snap="$last_snap"
+         fi ;;
+    esac
+    mm_obs_delta "$last_snap" notes_total "$notes_total"
+    mm_obs_delta "$window_snap" recall_hit_rate "$recall_hit_rate"
+    mm_obs_delta "$window_snap" recall_7d "$recall_7d"
+    mm_obs_delta "$window_snap" cite_7d "$cite_7d"
+    mm_obs_delta "$window_snap" read_7d "$read_7d"
+    mm_obs_delta "$window_snap" use_rate "$use_rate"
+    mm_obs_delta "$last_snap" orphan_pct "$orphan_pct"
+    mm_obs_delta "$last_snap" kind_other_pct "$kind_other_pct"
+    mm_obs_delta "$window_snap" wide_query_7d "$wide_query_7d"
+    mm_obs_delta "$window_snap" capture_after_miss_7d "$capture_after_miss_7d"
+    mm_obs_delta "$window_snap" skill_reuse "${skill_reuse:-0}"
+    mm_obs_delta "$last_snap" moc_count "$moc_count"
   fi
 
   hr_s="$(mm_obs_dash_neg "$recall_hit_rate")"

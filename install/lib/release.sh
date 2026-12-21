@@ -38,6 +38,36 @@ mm_tag_commit() {
   printf '%s' "$sha"
 }
 
+mm_release_policy_enabled() {
+  local enabled
+  enabled="$(gh api --hostname github.com "repos/$MM_REPO/immutable-releases" --jq '.enabled')" || return 1
+  [ "$enabled" = true ]
+}
+
+# The two releases predating GitHub attestations have reviewed commit pins.
+# New releases need both repository-side immutability and a verified subject
+# naming this package, tag and git commit. Never accept an asset digest alone.
+mm_verify_release() {
+  local tag="$1" sha="$2" expected immutable subject
+  case "$tag" in
+    v0.10.0) expected=487947dc30073b7f864debb331043fdd8111eb16 ;;
+    v0.11.0) expected=6329596e5970aae362d9395516f7eb0906f5ff1f ;;
+    *)
+      [ "$(mm_vercmp "${tag#v}" 0.11.0)" = newer ] || return 1
+      command -v gh >/dev/null 2>&1 ||
+        { mm_log "install GitHub CLI with release verify support"; return 1; }
+      immutable="$(gh api --hostname github.com "repos/$MM_REPO/releases/tags/$tag" \
+        --jq 'select(.draft == false and .prerelease == false and .published_at != null and .immutable == true) | .tag_name')" || return 1
+      [ "$immutable" = "$tag" ] || return 1
+      subject="$(GH_HOST=github.com gh release verify "$tag" --repo "$MM_REPO" --format json \
+        --jq '.verificationResult.statement.subject[] | select(.uri != null) | [(.uri | ascii_downcase), .digest.sha1] | @tsv')" || return 1
+      [ "$subject" = "pkg:github/askdaddy/memovault-skill@$tag"$'\t'"$sha" ]
+      return $?
+      ;;
+  esac
+  [ "$sha" = "$expected" ]
+}
+
 mm_release_target() {
   local installed="$1" requested="$2"
   mm_valid_version "$installed" || { mm_log "invalid installed VERSION"; return 1; }
@@ -45,6 +75,8 @@ mm_release_target() {
     { mm_log "cannot resolve a published stable GitHub Release"; return 1; }
   RELEASE_SHA="$(mm_tag_commit "$RELEASE_TAG")" ||
     { mm_log "cannot resolve tag $RELEASE_TAG"; return 1; }
+  mm_verify_release "$RELEASE_TAG" "$RELEASE_SHA" ||
+    { mm_log "release identity verification failed for $RELEASE_TAG"; return 1; }
   case "$(mm_vercmp "${RELEASE_TAG#v}" "$installed")" in
     newer) RELEASE_STATUS=update-available ;;
     equal) RELEASE_STATUS=current ;;

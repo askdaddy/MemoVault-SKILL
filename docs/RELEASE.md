@@ -15,6 +15,26 @@ Docker with the `debian:13` image. The packaged runtime remains local.
 3. Run `./scripts/release.sh check`, inspect the diff and test the candidate.
    Review and merge it. Obtain the full **merge commit** from remote main.
 
+## Release identity
+
+Enable [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+separately with the repository owner's approval before publishing.
+The publication command only checks this setting. It stops before pushing
+a tag if the setting is off or unreadable. After publication it checks the
+signed GitHub Release subject against the repository, tag and tested SHA.
+If the proof is delayed, check the existing release with `gh release verify`.
+Do not re-publish, move a tag, or install until verification succeeds.
+
+Two historical releases have explicit pins in `install/lib/release.sh`.
+
+| Release | Reviewed commit |
+|---|---|
+| v0.10.0 | `487947dc30073b7f864debb331043fdd8111eb16` |
+| v0.11.0 | `6329596e5970aae362d9395516f7eb0906f5ff1f` |
+
+No later release may use this exception. GitHub's attestation establishes
+the identity of the release. It does not audit the contents or the npm CLI.
+
 ## Verify the final commit
 
 In a clean checkout on main, run the following after the merge. Resolve

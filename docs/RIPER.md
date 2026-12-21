@@ -1250,3 +1250,48 @@ mode so distill provenance closes the loop.
   preflight, downgrade safeguards, recovery and preservation of configuration.
   The remote commit, E2E counts and evaluation summary belong in the Release
   after both gates pass. See [Release guide](RELEASE.md).
+
+### 2026-12-18 - Security maintenance for the v0.11 line
+
+- Research checked the released tree and the installer against the reported
+  findings. The approved scope is S-01 through S-04. Installation defaults
+  and product diagnostics remain unchanged.
+- Innovate and plan chose shared physical path checks over string prefixes,
+  preserving the Bash 3.2 runtime and explicit fixture roots.
+- Execute S-01 validates references, write destinations and scan roots.
+- Review S-01 caught a trusted root containing a parent segment in the release harness. Validate only the untrusted suffix and check the physical result.
+- S-02 uses pinned commits for the two historical releases. New releases
+  require an immutable GitHub Release and a verified subject for the fixed
+  repository, tag and SHA. Stage the same commit for both installer paths.
+  Retire the unverified remote bootstrap. No repository setting is changed.
+- Review S-02 covered 50 offline assertions on macOS and isolated real skills.sh
+  installation, upgrade and rollback between the two historical releases.
+  Future release proofs use a transport fixture until publication.
+- S-03 keeps legacy output for callers and uses a JSON Lines envelope in
+  the new protocol. A separate explicit refresh updates an existing managed
+  block. Data labels complement the host authorization policy.
+- Review S-03 covers one-record framing, unchanged legacy text, trace
+  attribution, a preview without configuration writes and an idempotent
+  managed block refresh. Host behavior needs a separate exercise.
+- S-04 replaced dynamic variable evaluation with explicit inventory and
+  rolling-window arguments. Validate decimal syntax and size before arithmetic.
+  Review covers malformed and duplicate fields, rate sentinels, legacy modes,
+  and recovery on the next snapshot.
+- Integration review caught an alternate spelling of the same install
+  directory in the release harness. Match filesystem identity for skills.sh
+  ownership. Exercise literal paths in configuration and graph results.
+
+### 2026-12-21 - Publish v0.11.1
+
+- Research confirmed the v0.11.0 baseline and the isolated S-01 through
+  S-04 results. Repository immutability was initially off.
+- Innovate kept the metadata in the security PR so the reviewed tree can
+  be tested and published directly from the resulting main commit.
+- Plan approved an immutable release after both platform checks and the
+  20-case comparison, followed by proof and external rating checks.
+- Execute enabled repository immutability, synchronized the version and
+  installation examples, and dated the security notes. Keep the historical
+  commit pins and the local skill installation unchanged.
+- Review checked the release metadata and Bash syntax. The final merge
+  commit and platform results belong in the GitHub Release. Verify the
+  signed subject separately after publication.

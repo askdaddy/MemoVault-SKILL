@@ -22,11 +22,13 @@ mm_eval_run() {
   if [ -z "$fixture" ]; then
     fixture="$MM_SOURCE/scripts/e2e/fixtures/eval-memory"
   fi
-  local cases="$fixture/cases.tsv"
+  local MM_VAULT="$fixture" MM_PHYSICAL="" ranked_limit="$limit"
+  [ -d "$fixture" ] || mm_die "missing fixture"
+  mm_path_start eval
+  local cases="$MM_VAULT/cases.tsv"
   [ -f "$cases" ] || mm_die "eval: cases.tsv not found in $fixture"
   [ -d "$fixture/brain" ] || mm_die "eval: brain/ missing in $fixture"
 
-  local MM_VAULT="${fixture%/}" ranked_limit="$limit"
   [ "$ranked_limit" -ge 5 ] || ranked_limit=5
   local id q expect out path title rank position hit
   local total=0 positives=0 hits=0 top1=0 top5=0 negatives=0 false_returns=0

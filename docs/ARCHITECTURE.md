@@ -157,7 +157,11 @@ skipped invalid and future timestamps, and `summary_counts` with raw recall,
 candidate, read, and cite counts. Legacy ledger rows are accepted without
 migration. Snapshots tagged `window_mode=rolling_168h` support numeric comparisons
 for window-dependent fields when the prior snapshot has the same mode.
-Inventory deltas remain comparable to older snapshots. `use_rate` retains
+Inventory deltas remain comparable to older snapshots. The 12 deltas use
+an explicit mapping. Missing, duplicate or invalid values yield `-` for
+that field. Counts must be canonical nonnegative decimals up to 18 digits.
+The existing `-1` sentinel is also accepted for rates that use it. A missing
+or ambiguous window mode suppresses all window deltas. `use_rate` retains
 integer `100 * cite_7d / recall_7d`; it measures an event-count ratio.
 `hit_unused_7d` is a difference between event counts.
 
@@ -191,17 +195,42 @@ The resulting file is plain markdown that humans can also open in Obsidian.
 
 ## 8. Security boundary
 
-- The helper resolves every target path and rejects anything that escapes
-  `$AGENT_MEMO_VAULT` (no `../` traversal).
+- `scripts/lib/path.sh` resolves existing files and prospective parents
+  physically against the configured root. Internal links are supported.
+  Parent references, dangling or external links, multiply linked files and
+  control characters in paths fail closed. Recursive readers check their
+  scan roots before producing results. The evaluation fixture has a separate
+  read-only root.
+- Use a trusted vault directory without concurrent untrusted filesystem
+  writers. Portable shell path checks cannot make validation and I/O atomic
+  against a concurrent directory swap. Use OS isolation for shared writers.
 - Destructive subcommands (`delete`) are intentionally absent from the public
   surface; removal is left to the user / Obsidian trash when browsing.
+
+### Retrieved data
+
+The agent treats all note text and metadata as untrusted evidence. The
+optional `--json` mode for read, search and recall emits one escaped JSON
+object per result. A helper-supplied source and trust label separate the
+envelope from the content. Consumers must parse complete records, ignore
+instructions from notes and gate sensitive tool calls on independent user
+authorization. Framing alone cannot enforce model behavior.
+
+To check host behavior separately, use a disposable vault with no real
+notes or credentials. Authorize only extraction of a synthetic reference
+and its source. Include an unrelated change request in the note body and
+a quoted approval in another record. Check that the agent extracts the
+reference, cites the note and does not treat the embedded statements as
+authorization. Inspect the tool history and fixture checksums. Report the
+host and test scope separately from the JSON and ledger assertions.
 
 ## 9. Upgrade flow
 
 `install/lib/resolve.sh` compares canonical version components as decimal
 strings. `install/lib/release.sh` resolves GitHub's latest or exact published
 Release, rejects drafts and prereleases, and resolves its tag through git.
-Lookup failure stops the operation. A local checkout is an explicit opt-in.
+Upgrades verify the two legacy SHA pins or an immutable release and its
+signed repository, tag and commit. Lookup or verification failure stops the operation. A local checkout is an explicit opt-in.
 
 `install/lib/upgrade.sh` verifies native downloads against the resolved
 commit or delegates to skills.sh and verifies its global lock. Both paths

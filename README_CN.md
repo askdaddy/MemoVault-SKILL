@@ -10,7 +10,7 @@ markdown 读写 vault 目录下同一批文件。人可以另外用 Obsidian 桌
 | | |
 |---|---|
 | Skill 名 | `memovault` |
-| 版本 | `0.11.0`（见 `VERSION`） |
+| 版本 | `0.11.1`（见 `VERSION`） |
 | 安装后 skill 源 | `~/.agents/skills/memovault/` |
 | 知识库 vault | `~/.agent-memo-vault/` |
 | Vault 覆盖变量 | `AGENT_MEMO_VAULT` |
@@ -57,11 +57,11 @@ Windows 仅通过 WSL2 支持。装好 WSL2 后，在 WSL shell 里跑同一套 
 
 ## 快速开始
 
-首次通过 [skills.sh](https://skills.sh) 全局安装到 Codex 时，指定正式标签和技能名。
+首次通过 [skills.sh](https://skills.sh) 全局安装到 Codex 时，先按[安装指南](docs/INSTALL.md#3-install)核验版本，再指定正式标签和技能名。
 已有安装请按[升级说明](docs/INSTALL.md#8-upgrade)操作，以保留本机配置。
 
 ```bash
-npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.0' --skill memovault -g -a codex -y --no-config --no-telemetry
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.1' --skill memovault -g -a codex -y --no-config --no-telemetry
 MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" version
 "$MM" preflight
@@ -69,14 +69,11 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" upgrade --dry-run
 ```
 
-确认后运行 `"$MM" upgrade` 升级到最新稳定版，或用 `--version 0.11.0` 指定版本。
+确认后运行 `"$MM" upgrade` 升级到最新稳定版，或用 `--version 0.11.1` 指定版本。
 维护者见[发版流程](docs/RELEASE.md)。需要初始化笔记库和注入规则时，可使用原生安装器。
 
 ```bash
-# 一行安装（需要 git）；无参数 = 安装 skill 源并注入全部 agent
-curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
-
-# 从本仓库安装（默认行为相同）
+# 从已验证的仓库副本安装，无参数时注入全部支持的 Agent
 ./install/install.sh
 ./install/install.sh --register-vault   # 可选：把 vault 注册进 Obsidian 仅供浏览
 ./install/install.sh --verify           # 只读健康检查
@@ -86,7 +83,6 @@ curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/insta
 
 ```bash
 ./install/install.sh --agent cursor
-# 或: curl .../install/install.sh | bash -s -- --agent cursor
 ./install/install.sh --upgrade          # 升级到最新稳定版，保留本机配置
 ```
 

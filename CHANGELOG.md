@@ -13,6 +13,37 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-21
+
+### Changed
+
+- Pin installation and upgrade examples to v0.11.1. The new helper checks
+  GitHub Release attestations for v0.11.1 and later targets.
+
+### Security
+
+- Identify the skills.sh installation by directory identity even with an
+  aliased home path. Render special characters literally in agent paths,
+  tag and backlink output.
+
+- Replace dynamic shell evaluation with explicit health snapshot fields.
+  Missing, malformed, duplicated or oversized values produce an unavailable
+  delta without dropping other measurements. Recall evaluation is unchanged.
+
+- Label retrieved content as untrusted in optional JSON Lines output and
+  in the agent protocol. Preview and refresh one existing managed protocol
+  block independently of the skill and vault.
+
+- Verify historical commit pins or signed GitHub Release attestations and
+  immutable tags before upgrades. Compare skills.sh files with the selected
+  commit before running them. Require a complete trusted installer tree.
+  Check repository immutability before tagging and verify after publication.
+
+- Enforce physical vault boundaries on note references, creation, moves,
+  link rewrites, indexes and local observation files. Validate the evaluation
+  fixture separately and reject unsafe destinations before creating folders.
+  Accept normalized parent segments in the configured vault root only.
+
 ## [0.11.0] - 2026-12-16
 
 ### Changed

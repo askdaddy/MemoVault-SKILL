@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # install/install.sh - install MemoVault into the canonical source location and
 # inject pointer stubs into one or more coding agents.
-# Dual-mode: local checkout uses this tree; curl|bash syncs a git cache then
-# re-execs. Bash 3.2 compatible. No emoji.
+# Requires a complete local checkout or installed skill. Bash 3.2 compatible.
 
 set -uo pipefail
 
@@ -20,7 +19,7 @@ mm_is_full_tree() {
     && [ -f "$r/scripts/memovault.sh" ]
 }
 
-# When BASH_SOURCE is a real file (not stdin / curl|bash), resolve HERE + ROOT.
+# Resolve the checkout or installed tree from the file on disk.
 HERE=""
 ROOT=""
 _mm_src="${BASH_SOURCE[0]:-}"
@@ -32,50 +31,8 @@ if [ -n "$_mm_src" ] && [ -f "$_mm_src" ]; then
 fi
 unset _mm_src
 
-# Remote mode: no complete tree beside this script (typical: curl | bash).
-# Sync cache repo, then exec the real installer from that tree.
-if ! mm_is_full_tree "${ROOT:-}"; then
-  command -v git >/dev/null 2>&1 \
-    || mm_die "git is required for remote install; install git, or clone the repo and run ./install/install.sh locally"
-
-  _mm_cache="${MEMOVAULT_CACHE_REPO:-$HOME/.cache/memovault/repo}"
-  _mm_url="${MEMOVAULT_REPO_URL:-https://github.com/askdaddy/MemoVault-SKILL.git}"
-  _mm_ref="${MEMOVAULT_REF:-}"
-  if [ -z "$_mm_ref" ]; then
-    _mm_latest="$(curl -fsSL --max-time 30 -o /dev/null -w '%{url_effective}' \
-      https://github.com/askdaddy/MemoVault-SKILL/releases/latest)" ||
-      mm_die "cannot resolve the latest release"
-    _mm_ref="${_mm_latest##*/}"
-    [[ "$_mm_ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || mm_die "invalid release tag"
-  fi
-
-  if [ -d "$_mm_cache/.git" ]; then
-    mm_note "remote: updating $_mm_cache ($_mm_ref)"
-    [ "$(git -C "$_mm_cache" remote get-url origin)" = "$_mm_url" ] ||
-      mm_die "unexpected remote in cache"
-    git -C "$_mm_cache" fetch --depth 1 origin "$_mm_ref" ||
-      mm_die "cannot fetch $_mm_ref"
-    git -C "$_mm_cache" checkout -q --detach FETCH_HEAD ||
-      mm_die "cannot check out $_mm_ref"
-  else
-    if [ -e "$_mm_cache" ]; then
-      mm_die "cache path exists but is not a git repo: $_mm_cache (remove it or set MEMOVAULT_CACHE_REPO)"
-    fi
-    mm_note "remote: cloning $_mm_url ($_mm_ref) -> $_mm_cache"
-    mkdir -p "$(dirname "$_mm_cache")"
-    git clone --depth 1 --branch "$_mm_ref" "$_mm_url" "$_mm_cache" \
-      || mm_die "git clone failed"
-  fi
-
-  mm_is_full_tree "$_mm_cache" \
-    || mm_die "remote cache is incomplete after sync: $_mm_cache"
-
-  if [[ "$_mm_ref" == v[0-9]* ]]; then
-    [ "v$(cat "$_mm_cache/VERSION")" = "$_mm_ref" ] || mm_die "tag and VERSION disagree"
-  fi
-  mm_note "remote: re-exec $_mm_cache/install/install.sh"
-  exec "$_mm_cache/install/install.sh" "$@"
-fi
+# A partial installer cannot verify its own provenance or dependency tree.
+mm_is_full_tree "$ROOT" || mm_die "use a verified checkout or a pinned skills.sh installation"
 
 . "$HERE/targets.sh"
 # Shared resolve helpers (version pick, env vault parse). Re-defines mm_is_full_tree.
@@ -99,14 +56,12 @@ DO_REGISTER=0
 DO_SOURCE_ONLY=0
 DO_VERIFY=0
 DO_UPGRADE=0
+REFRESH_PROTOCOL=0
 AGENTS=""
 
 mm_usage() {
   cat <<'USAGE'
 install.sh - install MemoVault and inject it into agents.
-
-One-line (no local clone; requires git):
-  curl -fsSL https://raw.githubusercontent.com/askdaddy/MemoVault-SKILL/main/install/install.sh | bash
 
 Usage:
   install.sh [--source <dir>] [--vault <dir>] [--force] [--dry-run]
@@ -115,8 +70,7 @@ Usage:
              [--agent <name> ... | --all]
 
   With no flags, defaults to --all (install source + inject every supported
-  agent). When this script is not run from a full repo checkout (e.g. curl |
-  bash), it syncs ~/.cache/memovault/repo then re-execs from that tree.
+  agent). Run from a verified checkout or installed tree.
 
 Options:
   --source <dir>     skill source dir (default ~/.agents/skills/memovault)
@@ -127,6 +81,8 @@ Options:
                      the helper)
   --agent <name>     inject into one agent (repeatable)
   --all              inject into every supported agent (default when no flags)
+  --refresh-protocol update one existing managed agents block only
+                     (use --agent <name> and preview with --dry-run)
   --inline           embed the full SKILL.md instead of a pointer stub
   --force            overwrite existing stubs, reinstall, or allow a pinned downgrade
   --force-fs         deprecated: ignored (runtime is always shell). Kept for
@@ -142,11 +98,6 @@ Options:
   --no-pull          offline mode using complete local trees (also MEMOVAULT_DEV_REPO)
   --reset-env        rewrite env.sh (default vault ~/.agent-memo-vault, or --vault)
   -h | --help        show this help
-
-Env (remote / curl | bash):
-  MEMOVAULT_CACHE_REPO   clone dir (default ~/.cache/memovault/repo)
-  MEMOVAULT_REPO_URL     git URL (default github.com/askdaddy/MemoVault-SKILL.git)
-  MEMOVAULT_REF          explicit override (default latest stable release)
 
 Supported agents: claude, pi, codex, opencode, crush, gemini, cline, cursor,
 trae, copilot.
@@ -242,17 +193,26 @@ EOF
 mm_render() {
   local adapter="$1"
   [ -f "$ROOT/install/adapters/$adapter" ] || mm_die "adapter not found: $adapter"
-  sed -e "s#__MEMOVAULT_SOURCE__#$SOURCE#g" \
-      -e "s#__MEMOVAULT_HELPER__#$HELPER#g" \
-      -e "s#__MEMOVAULT_VAULT__#$VAULT#g" \
-      "$ROOT/install/adapters/$adapter"
+  MV_SOURCE="$SOURCE" MV_HELPER="$HELPER" MV_VAULT="$VAULT" awk '
+    {
+      line=$0
+      while (match(line,/__MEMOVAULT_(SOURCE|HELPER|VAULT)__/)) {
+        name=substr(line,RSTART,RLENGTH)
+        sub(/^__MEMOVAULT_/, "", name)
+        sub(/__$/, "", name)
+        printf "%s%s", substr(line,1,RSTART-1), ENVIRON["MV_"name]
+        line=substr(line,RSTART+RLENGTH)
+      }
+      print line
+    }
+  ' "$ROOT/install/adapters/$adapter"
 }
 
 # Compose the final injected body: the agent header plus the shared memory
 # protocol (auto recall, semi-auto capture). Authored once in _protocol.md.
 mm_compose() {
   local adapter="$1"
-  mm_render "$adapter"
+  mm_render "$adapter" || return 1
   printf '\n'
   mm_render "_protocol.md"
 }
@@ -313,6 +273,53 @@ mm_inject_one() {
     printf '<!-- end memovault -->\n'
   } >> "$path"
 }
+
+# Replace only the interior of one unambiguous existing managed block.
+# The preview and replacement use the same staged bytes. No source sync,
+# scaffolding or adapter discovery is performed by this operation.
+mm_refresh_protocol() (
+  [ "$DO_UPGRADE$DO_VERIFY$STDOUT_MODE$INLINE$DO_REGISTER$DO_SOURCE_ONLY$VAULT_CLI$RESET_ENV" = 00000000 ] ||
+    mm_die "refresh the protocol separately"
+  agent="${AGENTS# }"
+  [ -n "$agent" ] && [ "$(mm_target_kind "$agent")" = agents ] ||
+    mm_die "expected one --agent with an existing managed block"
+  path="$(mm_target_path "$agent")" || exit 1
+  adapter="$(mm_target_adapter "$agent")" || exit 1
+  [ -f "$path" ] && [ ! -L "$path" ] || mm_die "expected a regular agent file"
+  [ -x "$HELPER" ] && [ -f "$SOURCE/scripts/lib/output.awk" ] ||
+    mm_die "install the JSON-capable helper first"
+  bounds="$(awk '
+    /^<!-- begin memovault -->$/ {b=NR; nb++}
+    /^<!-- end memovault -->$/ {e=NR; ne++}
+    END {if (nb!=1 || ne!=1 || b>=e) exit 1; print b, e}
+  ' "$path")" || mm_die "missing, duplicate or unordered managed markers"
+  umask 077
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/memovault-protocol.XXXXXX")" || exit 1
+  trap 'rm -rf "$tmpdir"' EXIT
+  cp -p "$path" "$tmpdir/original" || exit 1
+  {
+    head -n "${bounds% *}" "$tmpdir/original" &&
+      mm_compose "$adapter" &&
+      tail -n "+${bounds#* }" "$tmpdir/original"
+  } > "$tmpdir/rendered" || mm_die "cannot render protocol"
+  if cmp -s "$tmpdir/original" "$tmpdir/rendered"; then
+    mm_note "protocol already current"
+    exit 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    diff -u "$tmpdir/original" "$tmpdir/rendered"
+    [ "$?" -eq 1 ]
+    exit $?
+  fi
+  backup="$(mktemp "$path.memovault-backup.XXXXXX")" || exit 1
+  cp -p "$tmpdir/original" "$backup" || exit 1
+  mm_note "backup=$backup"
+  staged="$(mktemp "$path.memovault-new.XXXXXX")" || exit 1
+  cp -p "$backup" "$staged" && cat "$tmpdir/rendered" > "$staged" &&
+    cmp -s "$path" "$backup" && mv "$staged" "$path" ||
+    { rm -f "$staged"; mm_die "unable to safely update the managed block"; }
+  mm_note "refreshed $agent protocol"
+)
 
 # Remove an existing memovault block from an AGENTS.md style file.
 mm_remove_block() {
@@ -546,6 +553,7 @@ while [ $# -gt 0 ]; do
     --stdout) STDOUT_MODE=1; shift ;;
     --verify) DO_VERIFY=1; shift ;;
     --upgrade) DO_UPGRADE=1; shift ;;
+    --refresh-protocol) REFRESH_PROTOCOL=1; shift ;;
     --version)
       [ "$#" -ge 2 ] && [ -z "$REQUESTED" ] && mm_valid_version "${2#v}" ||
         mm_die "expected a single --version X.Y.Z"
@@ -560,6 +568,11 @@ done
 [ -z "$REQUESTED" ] || [ "$DO_UPGRADE" = 1 ] || mm_die "--version requires --upgrade"
 HELPER="$SOURCE/scripts/memovault.sh"
 mm_resolve_stable_vault
+
+if [ "$REFRESH_PROTOCOL" = 1 ]; then
+  mm_refresh_protocol
+  exit $?
+fi
 
 # Render-only mode: print the composed body for an agent and exit. Used for
 # UI-only targets (e.g. Trae global AI Rules) where there is no file to write.
@@ -596,7 +609,7 @@ if [ "$DO_UPGRADE" = 1 ]; then
 fi
 
 if [ -z "$AGENTS" ] && [ "$DO_SOURCE_ONLY" = 0 ] && [ "$DO_REGISTER" = 0 ]; then
-  # No flags: default to --all (needed for curl | bash with no args).
+  # Preserve the native installer default.
   AGENTS="$(mm_target_list | tr '\n' ' ')"
 fi
 

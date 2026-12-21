@@ -47,7 +47,7 @@ mm_vercmp() {
   printf equal
 }
 
-# Cache path used for curl|bash and offline upgrades.
+# Cache path used for explicit offline development.
 mm_cache_repo_path() {
   printf '%s' "${MEMOVAULT_CACHE_REPO:-$HOME/.cache/memovault/repo}"
 }

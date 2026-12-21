@@ -66,3 +66,15 @@ e2e_summary() {
   printf '\n=== e2e summary: pass=%s fail=%s ===\n' "$E2E_PASS" "$E2E_FAIL"
   [ "$E2E_FAIL" -eq 0 ]
 }
+
+check_metrics() {
+  local output="$1" expected
+  shift
+  for expected in "$@"; do
+    if printf '%s\n' "$output" | grep -Fx "$expected" >/dev/null; then
+      e2e_pass "metric $expected"
+    else
+      e2e_fail "metric $expected" "$(printf '%s\n' "$output" | grep "^${expected%%=*}=")"
+    fi
+  done
+}

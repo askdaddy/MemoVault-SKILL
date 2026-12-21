@@ -75,6 +75,7 @@ mm_rewrite_wikilinks() {
     [ -d "$d" ] || continue
     while IFS= read -r f; do
       [ -n "$f" ] || continue
+      mm_path_require "$f"
       tmp="$(mktemp)"
       new_title="$new_title" keys_file="$keys_file" awk '
         BEGIN {

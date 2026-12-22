@@ -2,11 +2,11 @@
 
 [中文](README_CN.md)
 
-A pure local filesystem skill that teaches coding agents how to sink knowledge
-into an Obsidian vault with bash. No Obsidian plugin is required, and the
-Obsidian desktop app / CLI is not a runtime dependency: MemoVault writes and
-reads plain markdown directly under the vault directory. Humans may open the
-same vault in Obsidian for browsing.
+Share a local Markdown knowledge base across coding agents. MemoVault reads
+and writes files directly with Bash. Obsidian is an optional browser.
+Point each agent at the same directory with `AGENT_MEMO_VAULT`. Run
+`./scripts/memovault.sh doctor` from this checkout to check local access
+without creating a vault. See [setup and diagnostics](docs/INSTALL.md#local-diagnostics).
 
 | | |
 |---|---|

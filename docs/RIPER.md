@@ -1295,3 +1295,11 @@ mode so distill provenance closes the loop.
 - Review checked the release metadata and Bash syntax. The final merge
   commit and platform results belong in the GitHub Release. Verify the
   signed subject separately after publication.
+
+### 2026-12-22 - Shared Markdown diagnostics (#10)
+
+- Research confirmed that preflight reports configuration even for a missing path.
+- Design kept that contract and chose an independent access check.
+- The approved plan covers offline diagnostics and two isolated callers.
+- Execute added doctor, access checks and shared-directory guidance.
+- Review uses a disposable vault and command sentinels for external actions.

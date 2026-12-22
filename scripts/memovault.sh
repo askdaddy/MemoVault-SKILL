@@ -88,6 +88,59 @@ mm_preflight() {
   fi
 }
 
+# This is an access snapshot. Never probe permissions by creating a file.
+mm_doctor() {
+  [ "$#" = 0 ] || mm_die "usage: doctor"
+  local search state=ready root="$MM_VAULT" item reason="" result=0
+  search="$(mm_detect_search)"
+  if ! command -v "$search" >/dev/null 2>&1; then
+    search=unavailable
+    result=1
+    mm_log "install grep or ripgrep for search"
+  fi
+  case "$root" in
+    *[[:cntrl:]]*) root=""; state=invalid ;;
+    *)
+      if [ ! -e "$root" ] && [ ! -L "$root" ]; then
+        state=missing
+      elif [ ! -d "$root" ]; then
+        state=invalid
+      elif [ ! -r "$root" ] || [ ! -x "$root" ]; then
+        state=inaccessible
+      fi ;;
+  esac
+  if [ "$state" = ready ]; then
+    if ! mm_path_root; then
+      state=invalid
+    else
+      for item in "$MM_VAULT" "$MM_VAULT"/{brain,daily,templates,.memovault}; do
+        if [ -d "$item" ] && [ ! -L "$item" ] && [ ! -x "$item" ]; then
+          state=inaccessible; break
+        fi
+        if ! mm_path_resolve "$item" >/dev/null 2>&1; then
+          state=invalid; break
+        fi
+        [ -e "$item" ] || continue
+        [ -d "$item" ] || { state=invalid; break; }
+        if [ ! -r "$item" ] || [ ! -x "$item" ]; then
+          state=inaccessible; break
+        fi
+        [ -w "$item" ] || state=read-only
+      done
+    fi
+  fi
+  case "$state" in
+    read-only) reason="read-only access. Writes and ledger operations may fail" ;;
+    missing) reason="check AGENT_MEMO_VAULT or initialize the directory explicitly"; result=1 ;;
+    invalid) reason="check the vault path, directory types and link boundaries"; result=1 ;;
+    inaccessible) reason="check read and traversal permissions on the vault directories"; result=1 ;;
+  esac
+  printf 'runtime=shell\nstorage=markdown\nvault=%s\nvault_state=%s\nsearch=%s\n' "$root" "$state" "$search"
+  printf 'graph=filesystem\nobsidian=optional\nnetwork=not-required\n'
+  [ -z "$reason" ] || mm_log "$reason"
+  return "$result"
+}
+
 mm_version() {
   local v
   v="$(cat "$MM_SOURCE/VERSION")" || return 1
@@ -193,6 +246,7 @@ memovault - sink knowledge into the local memo vault.
 
 Resolve:
   preflight                     show runtime (shell/fs), vault, search backend
+  doctor                        check local vault access and search without writes
   version | --version           print installed VERSION (offline)
   check-update                  check the latest stable GitHub Release and tag
   upgrade [--version X.Y.Z] [--dry-run] [--force]
@@ -266,7 +320,7 @@ main() {
       if [ "${1:-}" = --json ]; then MM_JSON=1; shift; fi ;;
   esac
   case "$sub" in
-    version|--version|check-update|upgrade|preflight|help|-h|--help|eval) ;;
+    version|--version|check-update|upgrade|preflight|doctor|help|-h|--help|eval) ;;
     *) mm_path_start "$sub" ;;
   esac
 
@@ -278,6 +332,7 @@ main() {
       [ "$#" = 0 ] || mm_die "usage: check-update"
       mm_release_target "$(mm_version)" "" ;;
     preflight)    mm_preflight ;;
+    doctor)       mm_doctor "$@" ;;
     upgrade)      mm_cmd_upgrade "$@" ;;
     new)          mm_cmd_new "$@" ;;
     append)       mm_cmd_append "$@" ;;

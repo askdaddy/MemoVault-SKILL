@@ -6,7 +6,7 @@ layer, the data flow, and the wikilink rewrite strategy.
 ## 1. Goals and non goals
 
 Goals:
-- Let any coding agent sink knowledge into a local Obsidian vault with bash.
+- Let any coding agent share a local Markdown knowledge base with bash.
 - Require no Obsidian plugin, no `obsidian` binary, and no running desktop app.
 - Provide link-safe `rename` (rewrites `[[wikilinks]]` across the vault) in pure
   shell, so the graph stays consistent without Obsidian.
@@ -320,3 +320,11 @@ then ascending key bytes. Only this local report prints escaped queries.
 Review patterns manually. Never infer intent, edit notes or extend the
 retry policy from the ranking. A rollback can stop sending the new options
 and keep the mixed ledger.
+
+## Local capability check
+
+`doctor` reports the current process's effective permissions on the root
+and existing core directories. It does not traverse notes or test writes.
+`graph=filesystem` describes how relationships are computed. It is not a
+graph integrity check. `preflight` retains its original configuration output.
+See [local diagnostics](INSTALL.md#local-diagnostics).

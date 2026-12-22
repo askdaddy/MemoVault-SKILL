@@ -26,10 +26,36 @@ maintained.
 
 - **Skill source** = `~/.agents/skills/memovault/`. The authoritative copy of the
   skill that the helper and the docs live in.
-- **Knowledge vault** = `~/.agent-memo-vault/`. The Obsidian vault where notes
+- **Knowledge vault** = `~/.agent-memo-vault/`. The shared Markdown directory where notes
   are written. Override with `AGENT_MEMO_VAULT`.
 - **Adapter stub** = the small file dropped into each agent's rules/skill
   location. It points to the skill source so there is one source of truth.
+
+### Local diagnostics
+
+After obtaining a trusted copy, use the same absolute directory for each
+agent, either through its environment or the installed helper's configuration.
+An explicit environment value takes precedence over that configuration.
+The fallback is `~/.agent-memo-vault`. From the checkout run
+
+```bash
+export AGENT_MEMO_VAULT="$HOME/.agent-memo-vault"
+./scripts/memovault.sh preflight
+./scripts/memovault.sh doctor
+```
+
+Compare the vault paths from both callers. Split each output line at the
+first equals sign. `ready` and `read-only` return success when search is
+available. Read-only access may prevent ledger and note writes. For
+`missing`, check the path or explicitly initialize the directory. For
+`invalid` or `inaccessible`, check path boundaries and permissions.
+These failures and `search=unavailable` return nonzero. Install grep or
+ripgrep if necessary. Local use falls back to grep when rg is absent.
+
+Diagnostics never create files or try to register the directory. No GUI,
+network or permanent index is needed for local memory. Only acquisition
+and online updates need network access. Obsidian registration is an explicit
+option. Existing agent instructions stay in place until explicitly refreshed.
 
 ## 3. Install
 

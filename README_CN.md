@@ -2,10 +2,10 @@
 
 [English](README.md)
 
-纯本地文件系统 skill：教编码 agent 用 bash 把知识沉到 Obsidian vault。不需要
-Obsidian 插件，**Obsidian 桌面端 / CLI 也不是运行时依赖**：MemoVault 直接以纯
-markdown 读写 vault 目录下同一批文件。人可以另外用 Obsidian 桌面端浏览同一
-个 vault。
+多个 Agent 可以共用一个本地 Markdown 知识库。MemoVault 通过 Bash 直接读写文件，
+Obsidian 仅用于可选的浏览。为每个 Agent 设置相同的 `AGENT_MEMO_VAULT` 目录，
+在仓库中运行 `./scripts/memovault.sh doctor` 即可只读检查本地环境。
+详见[配置与诊断](docs/INSTALL.md#local-diagnostics)。
 
 | | |
 |---|---|

@@ -1,6 +1,6 @@
 ## Memory protocol (always on)
 
-You have a local knowledge vault. Use it proactively, not only when asked.
+Agents can share one local Markdown directory. Obsidian is optional. Use `doctor` for a read-only access check. Use it proactively, not only when asked.
 
 - Vault path: `$AGENT_MEMO_VAULT` (default __MEMOVAULT_VAULT__)
 - Helper: __MEMOVAULT_HELPER__ (run `preflight` once per session to confirm the shell runtime and vault path)

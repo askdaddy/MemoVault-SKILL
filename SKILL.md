@@ -148,9 +148,9 @@ See [[Human Readable Title]] and its alias [[Short Name]].
   names so `[[Short Name]]` resolves.
 - Use `backlinks <note>` to find what references a note before editing or merging.
 - Use `orphans` and `unresolved` periodically to keep the graph healthy.
-- `rename` rewrites `[[wikilinks]]` across the vault (link-safe). `move` does
-  not change the basename, so existing `[[links]]` stay valid; prefer `rename`
-  for any title change and `move` for folder changes.
+- Use `move` for folders and `rename` for titles. Both preserve supported
+  local Markdown and Wiki references, including links inside the moved note.
+  Hand moves in an editor bypass these checks.
 
 ## 5. Operations (helper subcommands)
 
@@ -284,12 +284,29 @@ means the numeric orphan delta spans different counting rules.
 ### Organize / curate
 
 ```bash
-"$MM" move "<Title>" "<new-folder-or-path>"   # filesystem move; basename preserved so links stay valid
-"$MM" rename "<Title>" "<New Title>"          # link-safe: rewrites [[wikilinks]] across the vault
+"$MM" move "<Title>" "<new-folder-or-path>"   # keep local references valid
+"$MM" rename "<Title>" "<New Title>"          # update title and references
 "$MM" promote "<Title>"                       # seedling->growing->evergreen
 "$MM" supersede "<Old Title>" "<New Title>"   # mark old superseded; keep history
 "$MM" moc "<domain>"                          # (re)generate domain index note
 ```
+
+### Recovering a failed move or rename
+
+Use a trailing slash for a new directory. The helper needs temporary room
+for two copies of the note tree. Pause other writers while organizing.
+After a conflict, inspect the original and destination before retrying.
+If the helper reports `recovery required` or a process was killed, stop all
+writers. Look in `.memovault/relocate.*/` and keep a separate private copy.
+
+Read `manifest` as pairs of original and proposed paths, and `applied` as
+a progress log that may be incomplete. Compare live files against `before/`
+and `after/`. Restore an original from `before/` only if the current copy
+is absent or still matches the proposal. Preserve independent edits and
+resolve differences with the user. Check both paths, `links`, `backlinks`
+and `unresolved`. Ask before removing duplicate files or recovery data.
+If preparation stopped before a manifest was created, check the originals
+first. Never treat a partial snapshot as an entire vault backup.
 
 ### Low level (when the helper is not enough)
 
@@ -458,14 +475,11 @@ The helper always runs in the single shell/filesystem runtime:
   after the query; a missing query is an error. Domain MOC files (`_*-MOC.md` /
   `tags: [moc]`) are omitted from default `recall` so the index cannot crowd
   out leaf notes. `search` still finds them.
-- `backlinks`/`links` scan for `[[Title]]` text (approximate; aliases not fully
-  resolved).
-- `rename` rewrites `[[wikilinks]]` across the vault (link-safe) via
-  `scripts/lib/rewrite.sh`. Fenced code blocks (``` ``` ```) are skipped; inline
-  code containing `[[...]]` is not protected in v1 and may be rewritten by
-  accident (documented limitation).
-- `move` only changes the folder/path and preserves the basename, so existing
-  `[[links]]` stay valid.
+- `backlinks` and `links` use the same file identities as `move` and `rename`.
+  Frontmatter links, code, embeds and unsupported forms are left alone.
+  Only the renamed note’s existing title field changes in frontmatter.
+- Resolve duplicate names with explicit paths. If a link is still ambiguous,
+  clarify it with the user before retrying. Never overwrite an occupied path.
 
 `MM_FORCE_FS` is accepted for backward compatibility but ignored: the runtime is
 always shell, so there is nothing to force. The helper prints a one-line

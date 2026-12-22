@@ -1,147 +1,192 @@
 #!/usr/bin/env bash
-# lib/rewrite.sh - wikilink rewrite for MemoVault (shell-only runtime).
-# Provides the link-rewrite half of rename: collect the old title keys of a
-# note, then rewrite [[Old]] / [[Old|label]] across brain/ and daily/ to a new
-# title. Pure bash + awk, Bash 3.2 safe. No emoji. Never writes outside
-# $MM_VAULT. No `sed -i`. No `set -e`.
+# A private vault-local snapshot allows byte checks, validation and recovery.
+# The following helpers use the dynamically scoped variables of mm_relocate.
 
-# Print the wikilink keys for a note file, one per line, deduped, in order:
-#   1. filename stem (basename without .md)
-#   2. frontmatter `title:` value (if any)
-#   3. each item in frontmatter `aliases:` (inline `[a, b]` form only)
-# Empty/blank keys are skipped. Returns 0 even if the file is missing.
-mm_wikilink_keys_for_file() {
-  local file="$1"
-  [ -f "$file" ] || return 0
-  local stem; stem="$(basename "$file" .md)"
-  {
-    printf '%s\n' "$stem"
-    awk '
-      function strip_quotes(s) {
-        if (length(s) >= 2) {
-          q = substr(s, 1, 1)
-          if ((q == "\"" || q == "'\''") && substr(s, length(s), 1) == q)
-            return substr(s, 2, length(s) - 2)
-        }
-        return s
-      }
-      /^---[[:space:]]*$/ { c++; next }
-      c == 1 {
-        if ($0 ~ /^title:/) {
-          sub(/^title:[[:space:]]*/, "")
-          gsub(/^[ \t]+|[ \t]+$/, "")
-          $0 = strip_quotes($0)
-          if ($0 != "") print
-        } else if ($0 ~ /^aliases:/) {
-          sub(/^aliases:[[:space:]]*/, "")
-          sub(/^\[/, ""); sub(/\][[:space:]]*$/, "")
-          n = split($0, parts, ",")
-          for (i = 1; i <= n; i++) {
-            gsub(/^[ \t]+|[ \t]+$/, "", parts[i])
-            parts[i] = strip_quotes(parts[i])
-            if (parts[i] != "") print parts[i]
-          }
-        }
-      }
-    ' "$file"
-  } | awk '!seen[$0]++'
+mm_move_scan() {
+  local side="$1" moving="$2"
+  LC_ALL=C MV_ROOT="$stage/$side" MV_LOOKUP="" MV_CATALOG="" \
+    MV_OLD="$old" MV_KEYFILE="$stage/keys" \
+    awk -v moving="$moving" -f "$MM_ROOT/lib/relations.awk" \
+      < "$stage/$side.files" > "$stage/$side.rows" &&
+    mm_check_relations "$stage/$side.rows"
 }
 
-# Rewrite wikilinks across $MM_VAULT/brain and $MM_VAULT/daily.
-# Usage: printf '%s\n' <keys> | mm_rewrite_wikilinks <new_title>
-# Reads old keys from stdin (one per line). For each markdown file under brain/
-# and daily/, scans non-fenced lines for [[target]] and [[target|label]]; if the
-# trimmed target equals any old key, replaces the target with new_title
-# (whitespace around target is normalized; label is preserved). Fenced ````
-# blocks are skipped. Writes via mktemp + mv (no sed -i). Prints
-# "files_updated=N" to stdout. Returns non-zero if any file rewrite fails.
-mm_rewrite_wikilinks() {
-  local new_title="$1"
-  [ -n "$new_title" ] || mm_die "rewrite_wikilinks: missing new_title"
-  [ -d "$MM_VAULT" ] || { printf 'files_updated=0\n'; return 0; }
+mm_move_snapshot() {
+  local rel link
+  mkdir "$stage/before" || return 1
+  mm_relation_files > "$stage/before.files" || return 1
+  while IFS=$'\t' read -r rel link; do
+    if [ -n "$link" ]; then
+      [ "$link" != "$old" ] || { mm_log "a symlink depends on this note"; return 1; }
+      continue
+    fi
+    mkdir -p "$stage/before/${rel%/*}" &&
+      cp -p "$MM_VAULT/$rel" "$stage/before/$rel" || return 1
+  done < "$stage/before.files"
+  [ -f "$stage/before/$old" ] && mm_move_scan before 1 || return 1
+  LC_ALL=C MV_STEP=plan MV_OLD="$old" MV_DEST="$new" \
+    awk -f "$MM_ROOT/lib/rewrite.awk" "$stage/keys" "$stage/before.rows" > "$stage/edits" || return 1
+  LC_ALL=C MV_OLD="$old" MV_DEST="$new" awk -F '\t' '
+    BEGIN {OFS=FS}
+    $1==ENVIRON["MV_OLD"] {$1=ENVIRON["MV_DEST"]}
+    {print}
+  ' "$stage/before.files" > "$stage/after.files" || return 1
+  # Manifest entries are old and final paths. Only edited notes are installed.
+  LC_ALL=C MV_OLD="$old" MV_DEST="$new" awk -F '\t' '
+    BEGIN {OFS=FS; old=ENVIRON["MV_OLD"]; print old,ENVIRON["MV_DEST"]}
+    $1!=old && !seen[$1]++ {print $1,$1}
+  ' "$stage/edits" > "$stage/manifest"
+}
 
-  local keys_file; keys_file="$(mktemp)"
-  cat > "$keys_file"
-  # No keys means nothing to rewrite.
-  if [ ! -s "$keys_file" ]; then
-    rm -f "$keys_file"
-    printf 'files_updated=0\n'
-    return 0
-  fi
+mm_move_render() {
+  local rel target size original proposed
+  cp -Rp "$stage/before" "$stage/after" || return 1
+  mkdir -p "$stage/after/${new%/*}" || return 1
+  while IFS=$'\t' read -r rel target; do
+    original="$stage/before/$rel"
+    proposed="$stage/after/$target"
+    [ -w "$MM_VAULT/$rel" ] && [ -w "$MM_VAULT/${rel%/*}" ] || return 1
+    if [ "$rel" != "$target" ]; then
+      cp -p "$original" "$proposed" && rm "$stage/after/$rel" || return 1
+    fi
+    # Text tools do not agree on embedded NULs. Refuse to rewrite binary data.
+    LC_ALL=C tr -d '\000' < "$original" | cmp -s "$original" - || return 1
+    size="$(wc -c < "$original")" || return 1
+    LC_ALL=C MV_STEP=render MV_SRC="$rel" MV_SIZE="$size" MV_OLD="$old" MV_DEST="$new" \
+      awk -f "$MM_ROOT/lib/rewrite.awk" "$stage/edits" "$original" > "$proposed" || return 1
+  done < "$stage/manifest"
+  mm_move_scan after 0 || return 1
+  # The inventory order is identical. Compare every occurrence, including
+  # unresolved states, to catch new collisions or accidentally resolved links.
+  LC_ALL=C MV_OLD="$old" MV_DEST="$new" awk -F '\t' '
+    function mapped(p) {return p==ENVIRON["MV_OLD"] ? ENVIRON["MV_DEST"] : p}
+    FILENAME==ARGV[1] {
+      from[++n]=mapped($2); syntax[n]=$3; state[n]=$9; to[n]=mapped($10)
+      label[n]=$7; fragment[n]=$8; next
+    }
+    {i++}
+    $2!=from[i] || $3!=syntax[i] || $9!=state[i] || $10!=to[i] ||
+      $7!=label[i] || $8!=fragment[i] {bad=1}
+    END {exit (bad || n!=i)}
+  ' "$stage/before.rows" "$stage/after.rows"
+}
 
-  local files_updated=0
-  local d f tmp rc
-  for d in "$MM_VAULT/brain" "$MM_VAULT/daily"; do
-    [ -d "$d" ] || continue
-    while IFS= read -r f; do
-      [ -n "$f" ] || continue
-      mm_path_require "$f"
-      tmp="$(mktemp)"
-      new_title="$new_title" keys_file="$keys_file" awk '
-        BEGIN {
-          new_title = ENVIRON["new_title"]
-          kf = ENVIRON["keys_file"]
-          n = 0
-          while ((getline line < kf) > 0) {
-            if (line != "") keys[n++] = line
-          }
-          close(kf)
-          in_fence = 0
-          changed = 0
-        }
-        /^```/ { in_fence = !in_fence; print; next }
-        {
-          if (in_fence) { print; next }
-          s = $0
-          out = ""
-          while (match(s, /\[\[[^]]+\]\]/)) {
-            pre = substr(s, 1, RSTART-1)
-            link = substr(s, RSTART+2, RLENGTH-4)
-            s = substr(s, RSTART+RLENGTH)
-            target = link
-            label = ""
-            p = index(link, "|")
-            if (p > 0) {
-              target = substr(link, 1, p-1)
-              label = substr(link, p+1)
-            }
-            gsub(/^[ \t]+|[ \t]+$/, "", target)
-            matched = 0
-            for (i = 0; i < n; i++) {
-              if (target == keys[i]) { matched = 1; break }
-            }
-            if (matched) {
-              changed = 1
-              if (label != "") {
-                out = out pre "[[" new_title "|" label "]]"
-              } else {
-                out = out pre "[[" new_title "]]"
-              }
-            } else {
-              out = out pre "[[" link "]]"
-            }
-          }
-          out = out s
-          print out
-        }
-        END { exit (changed ? 1 : 0) }
-      ' "$f" > "$tmp"
-      rc=$?
-      if [ $rc -eq 1 ]; then
-        if mv "$tmp" "$f"; then
-          files_updated=$((files_updated + 1))
-        else
-          rm -f "$tmp"
-          mm_log "rewrite_wikilinks: failed to write $f" >&2
-          rm -f "$keys_file"
-          return 1
-        fi
-      else
-        rm -f "$tmp"
+mm_move_unchanged() {
+  local path="$MM_VAULT/$1"
+  [ "$(mm_path_resolve "$path")" = "$path" ] &&
+    cmp -s "$stage/before/$1" "$path"
+}
+
+mm_move_check() {
+  local rel link
+  [ ! -e "$dest" ] && [ ! -L "$dest" ] &&
+    [ "$(mm_path_resolve "$dest")" = "$dest" ] || return 1
+  mm_relation_files > "$stage/current" && cmp -s "$stage/before.files" "$stage/current" || return 1
+  while IFS=$'\t' read -r rel link; do
+    [ -n "$link" ] || mm_move_unchanged "$rel" || return 1
+  done < "$stage/before.files"
+}
+
+mm_move_commit() {
+  local rel target path
+  mkdir -p "${dest%/*}" || return 1
+  while IFS=$'\t' read -r rel target; do
+    path="$MM_VAULT/$target"
+    cp -p "$stage/after/$target" "$stage/pending" || return 1
+    mm_move_unchanged "$rel" && [ "$(mm_path_resolve "$path")" = "$path" ] || return 1
+    if [ "$rel" != "$target" ]; then
+      [ ! -e "$path" ] && [ ! -L "$path" ] || return 1
+      if ! mv -n "$stage/pending" "$path"; then
+        [ ! -e "$path" ] || retain=1
+        return 1
       fi
-    done < <(find "$d" -type f -name '*.md' 2>/dev/null)
-  done
-
-  rm -f "$keys_file"
-  printf 'files_updated=%d\n' "$files_updated"
+      [ ! -e "$stage/pending" ] || return 1
+    else
+      if ! mv -f "$stage/pending" "$path"; then
+        mm_move_unchanged "$rel" || retain=1
+        return 1
+      fi
+    fi
+    printf '%s\n' "$target" >> "$stage/applied" || { retain=1; return 1; }
+    cmp -s "$path" "$stage/after/$target" || return 1
+  done < "$stage/manifest"
+  # Do not retire the original if any installed copy has changed meanwhile.
+  while IFS= read -r target; do
+    path="$MM_VAULT/$target"
+    [ "$(mm_path_resolve "$path")" = "$path" ] && cmp -s "$path" "$stage/after/$target" || return 1
+  done < "$stage/applied"
+  mm_move_unchanged "$old" && mv "$file" "$stage/retired"
 }
+
+mm_move_rollback() {
+  local target path failed=0 parent="${dest%/*}"
+  [ -f "$file" ] || return 1
+  while IFS= read -r target; do
+    path="$MM_VAULT/$target"
+    if [ "$(mm_path_resolve "$path")" != "$path" ] || ! cmp -s "$path" "$stage/after/$target"; then
+      failed=1
+    elif [ "$target" = "$new" ]; then
+      mv "$path" "$stage/rejected" || failed=1
+    else
+      cp -p "$stage/before/$target" "$stage/restore" &&
+        mv -f "$stage/restore" "$path" || failed=1
+    fi
+  done < "$stage/applied"
+  while [ "$parent" != "$existing" ]; do
+    rmdir "$parent" 2>/dev/null || break
+    parent="${parent%/*}"
+  done
+  return "$failed"
+}
+
+mm_move_cleanup() {
+  if [ "$retain" = 1 ]; then
+    mm_log "recovery required. Stop writers and compare manifest, before/ and after/ in $stage"
+  else
+    rm -rf "$stage"
+    [ "$made_meta" = 0 ] || rmdir "$meta" 2>/dev/null || true
+  fi
+}
+
+mm_relocate() (
+  local action="$1" ref="$2" to="$3" file dest clean old new existing
+  local meta="$MM_VAULT/.memovault" made_meta=0 stage retain=0
+  file="$(mmfs_locate "$ref")" && [ -f "$file" ] || mm_die "note not found: $ref"
+  [ -n "$to" ] && mm_path_syntax "$to" || mm_die "invalid destination"
+  if [ "$action" = rename ]; then
+    clean="$(mmfs_sanitize_title "$to")"
+    mm_path_component "$clean" || mm_die "invalid title"
+    dest="${file%/*}/$clean.md"
+  else
+    case "$to" in /*) dest="$to" ;; *) dest="$MM_VAULT/$to" ;; esac
+    mm_path_require "${dest%/}"
+    if [[ "$to" == */ ]] || [ -d "$dest" ]; then dest="${dest%/}/${file##*/}"; fi
+  fi
+  dest="$(mm_path_resolve "$dest")" || mm_die "unsafe destination"
+  old="${file#"$MM_VAULT"/}"
+  new="${dest#"$MM_VAULT"/}"
+  case "$old" in brain/*.md|daily/*.md) ;; *) mm_die "invalid note source" ;; esac
+  case "$new" in brain/*.md|daily/*.md) ;; *) mm_die "expected a note path in brain or daily" ;; esac
+  [ "$file" != "$dest" ] || { mm_log "path unchanged"; return 0; }
+  [ ! -e "$dest" ] && [ ! -L "$dest" ] || mm_die "destination already exists"
+  existing="${dest%/*}"
+  while [ ! -e "$existing" ]; do existing="${existing%/*}"; done
+  [ -d "$existing" ] && [ -w "$existing" ] || mm_die "cannot write destination"
+  [ ! -L "$meta" ] && [ ! -L "$MM_VAULT/brain" ] && [ ! -L "$MM_VAULT/daily" ] ||
+    mm_die "relocation requires physical note and metadata directories"
+  umask 077
+  if [ ! -d "$meta" ]; then mkdir "$meta" || mm_die "cannot create private staging area"; made_meta=1; fi
+  stage="$(mktemp -d "$meta/relocate.XXXXXXXX")" || {
+    [ "$made_meta" = 0 ] || rmdir "$meta" 2>/dev/null || true
+    mm_die "cannot stage relocation"
+  }
+  trap mm_move_cleanup EXIT
+  trap 'retain=1; exit 1' HUP INT TERM
+  mm_move_snapshot && mm_move_render || mm_die "cannot safely preserve note references"
+  : > "$stage/applied" && mm_move_check || mm_die "vault changed during relocation"
+  if ! mm_move_commit; then
+    mm_move_rollback || retain=1
+    mm_die "relocation failed"
+  fi
+  mm_log "$action complete: $old -> $new"
+)

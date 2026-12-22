@@ -139,3 +139,14 @@ target ID, relation type and provenance in v0.13.0. Paths identify files
 within one scan only. Never infer persistent IDs or populate frontmatter
 from the catalog. Keep the byte-span and distribution tests in suites 18
 and 09 when adding a runtime component.
+
+## Testing relocation
+
+Use `scripts/e2e/suites/20-relocate.sh` in the isolated harness. One simulated
+agent captures a target and referencing note. Another recalls and traces
+it before and after the first changes the target and moves the source.
+Check the exact source bytes as well as graph equivalence. Test preparation,
+concurrent edits, partial installation, blocked rollback and interruption
+with disposable PATH wrappers. Never use a live vault for fault injection.
+Keep link parsing in `relations.awk` and rendering in `rewrite.awk`.
+See [recovery instructions](../SKILL.md#recovering-a-failed-move-or-rename).

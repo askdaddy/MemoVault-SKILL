@@ -52,6 +52,10 @@ mm_validate_release_tree() {
      grep -Fq 'lib/relations.sh' "$tree/scripts/memovault.sh"; then
     [ -s "$tree/scripts/lib/relations.sh" ] && [ -s "$tree/scripts/lib/relations.awk" ] || return 1
   fi
+  if [ "$(mm_vercmp "${RELEASE_TAG#v}" 0.12.0)" != older ] ||
+     grep -Fq 'lib/rewrite.awk' "$tree/scripts/memovault.sh"; then
+    [ -s "$tree/scripts/lib/rewrite.sh" ] && [ -s "$tree/scripts/lib/rewrite.awk" ] || return 1
+  fi
   if [ "$(mm_vercmp "${RELEASE_TAG#v}" 0.11.0)" = newer ]; then
     [ -s "$tree/scripts/lib/path.sh" ] && [ -s "$tree/scripts/lib/output.awk" ] || return 1
   fi

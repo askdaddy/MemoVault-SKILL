@@ -100,9 +100,16 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" new travel "Trip Plan" --kind atom --tags trip --body "See [[City Guide]]"
 "$MM" search "Trip Plan" --limit 10
 "$MM" backlinks "Trip Plan"
-"$MM" rename "Trip Plan" "Trip Plan 2026"   # 跨 vault 的 [[wikilinks]] 会被改写
+"$MM" rename "Trip Plan" "Trip Plan 2026"   # 保留本地笔记引用
 "$MM" promote "Trip Plan 2026"
 ```
+
+移动单篇笔记用 `move`，改名用 `rename`。在 `brain/eng/Task.md` 中，
+`[run](../ops/Runbook.md#part)` 和 `[[Runbook]]` 可以指向同一文件。
+Task 移到 `eng/archive/` 后，相对路径会多一层 `../`。工具保护单行本地链接，
+跳过代码和引用式语法。外部编辑器手动移动不经过这些检查。整理前暂停其他写入，
+同名时用明确路径。若中断或回滚失败，请保留库内恢复目录并按
+[恢复指南](SKILL.md#recovering-a-failed-move-or-rename) 逐项核对。
 
 开发本仓库时用 `./scripts/memovault.sh`。
 

@@ -1,6 +1,6 @@
 # Read a checked inventory, never paths supplied by Markdown. LC_ALL=C
 # keeps offsets in bytes on both BSD awk and mawk. See docs/ARCHITECTURE.md.
-BEGIN { FS=OFS="\t"; root=ENVIRON["MV_ROOT"]; lookup=ENVIRON["MV_LOOKUP"] }
+BEGIN { FS=OFS="\t"; root=ENVIRON["MV_ROOT"]; lookup=ENVIRON["MV_LOOKUP"]; if (moving) focus=ENVIRON["MV_OLD"] }
 function trim(s) { sub(/^[ \t]+/,"",s); sub(/[ \t\r]+$/,"",s); return s }
 function unquote(s,    q) {
   s=trim(s); q=substr(s,1,1)
@@ -181,11 +181,17 @@ function readnote(src,    f,ln,s,rc,fm,off,m,parts,k,bytes) {
     if (ln==1 && s ~ /^---\r?$/) fm=1
     else if (fm && s ~ /^---\r?$/) fm=0
     else if (fm) {
-      if (s ~ /^title:/) add(names,unquote(substr(s,7)),src)
+      if (s ~ /^title:/) {
+        add(names,unquote(substr(s,7)),src)
+        if (focus==src) focusTitle=unquote(substr(s,7))
+      }
       if (s ~ /^aliases:[ \t]*\[/) {
         sub(/^aliases:[ \t]*\[/,"",s); sub(/\][ \t\r]*$/,"",s)
         m=split(s,parts,",")
-        for (k=1;k<=m;k++) add(aliases,unquote(parts[k]),src)
+        for (k=1;k<=m;k++) {
+          add(aliases,unquote(parts[k]),src)
+          if (focus==src) focusAlias[unquote(parts[k])]=1
+        }
       }
     } else if (lookup!="") break
     else if (index(s,"[") || index(s,"`") || index(s,"~~~")) {
@@ -208,6 +214,13 @@ END {
     if (p=="?") fail("ambiguous note. Use a vault-relative path")
     if (length(p)) print root "/" p
     exit 0
+  }
+  if (focus!="") {
+    keyfile=ENVIRON["MV_KEYFILE"]
+    print stem(focus) >keyfile
+    print focusTitle >keyfile
+    for (key in focusAlias) print key >keyfile
+    close(keyfile)
   }
   catalog=ENVIRON["MV_CATALOG"]
   if (catalog!="") {

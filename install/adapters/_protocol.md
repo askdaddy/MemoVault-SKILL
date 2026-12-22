@@ -142,5 +142,5 @@ commands.
 
 - Never write outside the vault. Never use emoji in note content or frontmatter.
 - Confirm before any delete or bulk move; destructive ops need explicit consent.
-- `rename` rewrites `[[wikilinks]]` across the vault (link-safe). `move` does not
-  change the basename, so existing `[[links]]` stay valid.
+- Use `move` and `rename` to preserve supported local Markdown and Wiki links.
+  Stop on conflicts or recovery warnings and follow SKILL.md before retrying.

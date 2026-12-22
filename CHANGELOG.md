@@ -21,6 +21,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
   and Wiki links. Report ambiguous titles and aliases instead of selecting
   a note by filesystem order.
 
+### Changed
+
+- Use exact local links for graph queries, one-hop recall, orphan counts
+  and promotion suggestions. Flag orphan deltas across counting methods.
+
 ## [0.11.1] - 2026-12-21
 
 ### Changed

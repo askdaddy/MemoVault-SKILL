@@ -209,6 +209,12 @@ END {
     if (length(p)) print root "/" p
     exit 0
   }
+  catalog=ENVIRON["MV_CATALOG"]
+  if (catalog!="") {
+    for (key in names) if (key !~ /[[:cntrl:]]/) print key,names[key] >catalog
+    for (key in aliases) if (!(key in names) && key !~ /[[:cntrl:]]/) print key,aliases[key] >catalog
+    close(catalog)
+  }
   for (row=1;row<=lines;row++) {
     if (prev!=file[row]) {prev=file[row];fence=""}
     scan(file[row],body[row],start[row])

@@ -1312,3 +1312,11 @@ instead of a rendering dependency. Execute adds occurrence spans, explicit
 resolution states and install guards. Review checks suites 09, 14 and 18,
 including byte positions, duplicate titles and optional schema fields.
 Graph queries and mutations follow in #12 and #13.
+
+## 2026-12-22 · Issue #12 · Graph projections
+
+The legacy prefix scan missed Markdown edges and confused similar names.
+The approved plan shares one validated v1 view across query projections,
+with distinct graph and brain inventory scopes. Review checks an independent
+graph fixture, legacy snapshots, both search backends and unchanged recall
+fixtures. No historical reports were edited.

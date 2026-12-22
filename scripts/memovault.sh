@@ -66,7 +66,7 @@ fi
 
 # --- preflight ------------------------------------------------------------
 
-# Detect the search backend used by mmfs_search / mmfs_backlinks: prefer rg,
+# Detect the search backend used by mmfs_search: prefer rg,
 # fall back to grep. Print the binary name (rg|grep).
 mm_detect_search() {
   if command -v rg >/dev/null 2>&1; then printf 'rg'; else printf 'grep'; fi
@@ -298,7 +298,7 @@ Graph:
   backlinks <note>              notes linking to this note
   links <note>                  notes this note links to
   orphans                       notes with no incoming links
-  unresolved                    [[links]] pointing nowhere yet
+  unresolved                    missing local references
 
 Organize / curate:
   move <note> <folder-or-path>  (filesystem move; links not auto-updated)
@@ -324,6 +324,9 @@ main() {
   esac
   case "$sub" in
     version|--version|check-update|upgrade|preflight|doctor|help|-h|--help|eval) ;;
+    links|backlinks|orphans|unresolved|health|stats|suggest)
+      mm_path_start "$sub"
+      mm_rel_prepare ;;
     *) mm_path_start "$sub" ;;
   esac
 

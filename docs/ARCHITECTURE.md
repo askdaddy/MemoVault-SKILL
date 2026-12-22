@@ -328,3 +328,36 @@ and existing core directories. It does not traverse notes or test writes.
 `graph=filesystem` describes how relationships are computed. It is not a
 graph integrity check. `preflight` retains its original configuration output.
 See [local diagnostics](INSTALL.md#local-diagnostics).
+
+## Internal relation records (v1)
+
+`mm_relations` enumerates checked physical Markdown files in `brain/` and
+`daily/` on each invocation. It opens only inventory entries. Links can
+refer to a note by vault-relative Wiki path or by unique stem or title
+(equal priority), then inline `aliases: [a, b]`. Never fall back from a
+failed explicit path or pick the first duplicate. Markdown destinations
+are relative to the source directory and require `.md`. Only note content
+can traverse parents within the vault. Resolve symlinks before the next
+component. Decode percent escapes once and reject ambiguous encodings,
+encoded separators, control characters and paths outside the note trees.
+
+The tab-separated columns are `v1`, source path, syntax (`wiki` or `md`),
+start, end, raw target, display, fragment, state, target path and reason.
+Paths are checked vault-relative names without controls. In text columns
+6–8 escape percent, tab and CR as `%25`, `%09` and `%0D` respectively.
+Under `LC_ALL=C` the half-open byte range excludes the label, wrappers,
+fragment and optional title. With no leading bytes in `brain/eng/A.md`,
+`[[Restore|恢复]]` spans [2,9) and `[恢复](../ops/Restore.md#check)`
+spans [9,26). Both resolve to `brain/ops/Restore.md` when unique. Keep
+every occurrence for rewriting and deduplicate by identity for queries.
+
+Only `resolved` rows have a target path. `missing` means no match,
+`ambiguous` means conflicting names, `unsafe` means invalid path, and
+`ignored` covers URI, non-note and page-only targets. Reference-style
+links and nested labels can yield `unsupported` diagnostics. A diagnostic
+without a target span uses an empty interval. Skip malformed or multiline
+constructs, images, embeds, escaped examples, frontmatter, fenced blocks
+and inline code. Support single-line links with balanced or escaped
+parentheses, angle-wrapped spaces, percent escapes and optional titles.
+Fragments are preserved without checking whether a heading exists.
+This is a bounded syntax subset, not a Markdown renderer.

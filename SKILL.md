@@ -133,7 +133,14 @@ updated: 2026-07-13
 
 ## 4. Wikilinks and backlinks (the core)
 
-Backlinks are the point of using Obsidian. Prefer wikilinks over prose:
+Use a unique filename stem or frontmatter title, then an inline alias.
+If a name is ambiguous, supply the exact vault-relative path, for example
+`brain/ops/Restore.md`. Never guess which duplicate the user meant.
+For a portable reference from `brain/eng/A.md` use `[restore](../ops/Restore.md)`.
+To address the same file with a Wiki link use `[[brain/ops/Restore|restore]]`.
+Keep references on one line. Do not rely on reference-style or nested labels.
+
+For example, with a unique title and alias
 
 ```markdown
 See [[Human Readable Title]] and its alias [[Short Name]].

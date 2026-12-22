@@ -33,22 +33,14 @@ mmfs_sanitize_title() {
   printf '%s' "$t"
 }
 
-# Find a note by its title (filename stem) under brain/, then daily/.
-# Prefer brain on name collision. Print path or empty.
+# Bare names must be unique. Never use a partial inventory on failure.
 mmfs_find_note() {
-  local title; title="$(mmfs_sanitize_title "$1")"
-  local hit=""
+  local title hit
+  title="$(mmfs_sanitize_title "$1")"
   mm_path_component "$title" || return 1
-  if [ -d "$MM_VAULT/brain" ]; then
-    while IFS= read -r -d '' hit; do
-      [ "${hit##*/}" = "$title.md" ] || continue
-      mm_path_resolve "$hit"
-      return $?
-    done < <(find -H "$MM_VAULT/brain" -type f -name '*.md' -print0 2>/dev/null)
-  fi
-  if [ -f "$MM_VAULT/daily/$title.md" ]; then
-    mm_path_resolve "$MM_VAULT/daily/$title.md"
-  fi
+  hit="$(mm_relations "$title")" || return 1
+  [ -n "$hit" ] || return 0
+  mm_path_resolve "$hit"
 }
 
 # Resolve a supplied title or path. An invalid path never falls back to a title.

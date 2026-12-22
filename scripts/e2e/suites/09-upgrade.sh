@@ -42,6 +42,12 @@ else
   e2e_fail "install copies install/ ($E2E_PHASE)" "rc=$rc out=$(head -c 400 /tmp/mm-up-install.out)"
 fi
 
+mkdir -p "$UP_VAULT/brain/test"
+printf '%s\n' --- 'aliases: [Probe]' --- found > "$UP_VAULT/brain/test/T.md"
+assert_contains "$(HOME="$UP_HOME" AGENT_MEMO_VAULT="$UP_VAULT" "$UP_SKILL/scripts/memovault.sh" read Probe)" "found" "relation runtime after install"
+mv "$UP_SKILL/scripts/lib/relations.awk" "$UP_SKILL/scripts/lib/relations.awk.off"
+assert_exit_nonzero "incomplete relation runtime fails" env HOME="$UP_HOME" AGENT_MEMO_VAULT="$UP_VAULT" "$UP_SKILL/scripts/memovault.sh" read Probe
+mv "$UP_SKILL/scripts/lib/relations.awk.off" "$UP_SKILL/scripts/lib/relations.awk"
 # --- env preserved under polluted AGENT_MEMO_VAULT ---
 CUSTOM_VAULT="$E2E_ROOT/custom-vault"
 mkdir -p "$CUSTOM_VAULT/brain"
@@ -57,6 +63,9 @@ printf '%s\n' "$E2E_ROOT/tree-a" > "$UP_SKILL/.source-origin"
   export MEMOVAULT_DEV_REPO="$E2E_ROOT/tree-a"
   "$E2E_ROOT/tree-a/install/install.sh" --upgrade --force --no-pull --source "$UP_SKILL"
 ) >/tmp/mm-up-env.out 2>&1
+mkdir -p "$UP_VAULT/brain/test"
+printf '%s\n' --- 'aliases: [Probe]' --- found > "$UP_VAULT/brain/test/T.md"
+assert_contains "$(HOME="$UP_HOME" AGENT_MEMO_VAULT="$UP_VAULT" "$UP_SKILL/scripts/memovault.sh" read Probe)" "found" "relation runtime after upgrade"
 env_line="$(grep -E '^export AGENT_MEMO_VAULT=' "$UP_SKILL/env.sh" 2>/dev/null || true)"
 case "$env_line" in
   *"$CUSTOM_VAULT"*) e2e_pass "upgrade preserves env.sh vault ($E2E_PHASE)" ;;

@@ -31,14 +31,23 @@ mm_observe() {
     esac
   done
 
-  # Limit validation to the ledger. Never initialize a vault or build a graph.
-  mm_path_root || { mm_observe_problem unsafe; return 1; }
-  ledger="$(mm_obs_ledger_path)"
-  mm_path_resolve "$ledger" >/dev/null || { mm_observe_problem unsafe; return 1; }
-  if { [ -d "$MM_VAULT" ] && [ ! -x "$MM_VAULT" ]; } ||
-     { [ -d "$MM_VAULT/.memovault" ] && [ ! -x "$MM_VAULT/.memovault" ]; }; then
+  # Physical resolution enters each directory. Check traversal first, but
+  # always validate a linked metadata directory before trusting its target.
+  case "$MM_VAULT" in *[[:cntrl:]]*) mm_observe_problem unsafe; return 1 ;; esac
+  if [ -d "$MM_VAULT" ] && [ ! -x "$MM_VAULT" ]; then
     mm_observe_problem unreadable; return 1
   fi
+  mm_path_root || { mm_observe_problem unsafe; return 1; }
+  local meta="$MM_VAULT/.memovault"
+  if [ ! -L "$meta" ] && [ -d "$meta" ] && [ ! -x "$meta" ]; then
+    mm_observe_problem unreadable; return 1
+  fi
+  mm_path_resolve "$meta" >/dev/null || { mm_observe_problem unsafe; return 1; }
+  ledger="$(mm_obs_ledger_path)"
+  if [ ! -L "$ledger" ] && [ -e "$ledger" ] && [ ! -f "$ledger" ]; then
+    mm_observe_problem unreadable; return 1
+  fi
+  mm_path_resolve "$ledger" >/dev/null || { mm_observe_problem unsafe; return 1; }
   [ -e "$ledger" ] || { mm_observe_problem missing; return 1; }
   [ -f "$ledger" ] && [ -r "$ledger" ] || { mm_observe_problem unreadable; return 1; }
   epoch="$(date -u +%s)" || return 1

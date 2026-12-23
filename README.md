@@ -36,7 +36,9 @@ are optional.
   `tags` / `by-tag`, `by-heat`, `dedupe`, `eval`
 - Use `observe --compare previous` for a read-only comparison of adjacent
   168-hour windows. See [measurement methods](docs/DEVELOPMENT.md#measuring-recall)
-  for paired graph evaluation and isolated CLI benchmarks.
+  for paired graph evaluation and isolated CLI benchmarks. Check
+  `complete=1`, independent gains, unresolved targets and conflicts.
+  An unreadable report can mean a directory lacks traversal permission.
 - **Observability:** `cite`, `feedback`, `suggest`, `health`/`stats` (inventory + efficacy: `summary=`, token-n rates, `use_rate`, prev-window / `delta_*`, `low_use`)
 - **Graph:** `backlinks`, `links`, `orphans`, `unresolved`
 - **Organize:** `move`, `rename` (link-safe), `promote`, `supersede`, `moc`

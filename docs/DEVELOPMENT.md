@@ -193,6 +193,16 @@ resolved target path count once. Ambiguous targets stay unresolved. In the
 Extra cross-domain, rank-loss and false-return tests have a separate
 denominator in `scripts/e2e/suites/23-paired.sh`.
 
+To reproduce the large match case, create a single Many.md in an isolated
+fixture with 20,000 lines containing Token. Use one positive row for Token
+expecting Many. With grep, both modes must return rank 1. For the order
+check, link a matching hub to Target.md with title Actual Title and alias
+Alias. Pair an alias expectation with a path expectation, then reverse
+the rows. Both orders give one unresolved case and one independent gain.
+With a nonprivileged account, remove traversal from the fixture root and
+then its metadata directory separately. Both must report unreadable.
+Restore permissions before disposing of each fixture.
+
 Require all paired IDs and `complete=1`. Exit 0 alone is insufficient on a
 helper that ignores the option. The graph-on positive gate remains 80%.
 Exit 1 means the graph-on side missed that gate with complete results.

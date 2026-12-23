@@ -277,6 +277,11 @@ Use `health` or `stats` separately for inventory, snapshots and hints.
 For synthetic testing only, run `eval --compare-graph --limit 5` or
 `bench --size 100`. Compare independent targets as well as raw cases.
 Keep fixture outcomes and benchmark times separate from observed usage.
+Use an exact displayed title or `path:brain/...` in a fixture. Aliases
+alone do not score. Inspect `unresolved` and `distinct_conflicts` before
+interpreting gains. A complete comparison can exit 1 below the threshold.
+Exit 2 means there is no usable comparison. For `observe`, check directory
+traversal and file readability on `unreadable`. Stop on `unsafe`.
 
 ### Candidate exposure
 
@@ -364,6 +369,8 @@ Fenced examples inside blockquotes are protected. Frontmatter must start on
 the first line. Close it before moving notes, even if the first `---` was
 intended as a horizontal rule. The helper quotes special YAML titles such
 as `[Q1] report`. Keep using the original spelling when looking them up.
+Renaming refuses an inline comment on the title field to avoid losing it.
+A hash inside a quoted value remains part of the title.
 
 ### Recovering a failed move or rename
 

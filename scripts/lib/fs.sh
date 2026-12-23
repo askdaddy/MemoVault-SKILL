@@ -680,7 +680,7 @@ mmfs_recall_ranked() {
           if rg -F -q -- "$tok" "$abs" 2>/dev/null; then
             tok_hits=$((tok_hits + 1))
             if [ -z "$snippet" ]; then
-              snippet="$(rg --no-heading -n -F -m 1 -- "$tok" "$abs" 2>/dev/null | head -1)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
+              snippet="$(rg --no-heading -n -F -m 1 -- "$tok" "$abs" 2>/dev/null)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
             fi
           elif [ "$?" -gt 1 ] && [ "$eval_output" = 1 ]; then
             mmfs_rank_cleanup; return 1
@@ -689,7 +689,7 @@ mmfs_recall_ranked() {
           if grep -Fq -- "$tok" "$abs" 2>/dev/null; then
             tok_hits=$((tok_hits + 1))
             if [ -z "$snippet" ]; then
-              snippet="$(grep -nF -- "$tok" "$abs" 2>/dev/null | head -1)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
+              snippet="$(grep -nF -m 1 -- "$tok" "$abs" 2>/dev/null)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
             fi
           elif [ "$?" -gt 1 ] && [ "$eval_output" = 1 ]; then
             mmfs_rank_cleanup; return 1

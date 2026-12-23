@@ -26,6 +26,12 @@ paired_eval_suite() {
     fi
     assert_eq "$(printf '%s\n' "$single" | awk '/^case=/{print $1,$2,$3}')" "$selected" "pair matches $side replay"
   done
+  # Suite 08 checks the ordinary limit-one gate. Replay the same fixture as a pair.
+  rc=0
+  out="$(e2e_mm eval --compare-graph --limit 1)" || rc=$?
+  assert_eq 1 "$rc" "default paired top one threshold"
+  assert_contains "$out" 'mode=on hits=11 hit_at_k=64 top1_hits=11 top5_hits=17' "graph-on scores below threshold"
+  assert_contains "$out" 'complete=1 off_pass=0 on_pass=0' "complete default pair below threshold"
   mkdir -p "$data/brain/x" "$data/brain/y" "$data/bin"
   printf 'EdgeToken [[Spoke]]\n' > "$data/brain/x/Hub.md"
   printf 'elsewhere\n' > "$data/brain/x/Spoke.md"
@@ -64,6 +70,87 @@ paired_eval_suite() {
   out="$(e2e_mm eval --fixture "$data" --compare-graph 2>/dev/null)" || rc=$?
   assert_eq 2 "$rc" "malformed fixture"
   assert_eq "" "$out" "malformed cases cannot produce a report"
+  printf 'only\tEdgeToken\tSpoke\n' > "$data/cases.tsv"
+  rc=0
+  out="$(PATH="$data/bin:$PATH" PAIRED_MARK="$data/mark" e2e_mm eval --compare-graph --fixture "$data" 2>/dev/null)" || rc=$?
+  assert_eq 2 "$rc" "first backend failure"
+  assert_eq "" "$out" "no report on first backend failure"
+  assert_exit_nonzero "ordinary backend failure" env AGENT_MEMO_VAULT="$E2E_VAULT" PATH="$data/bin:$PATH" \
+    PAIRED_MARK="$data/mark" "$E2E_MM" eval --fixture "$data"
+  paired_many_matches
+  paired_target_identity
+  # A deterministic fixture cannot produce inconsistent ranks. Inject scored rows.
+  printf 'brain/x/A.md\tA\n' > "$data/display"
+  out="$(
+    . "$E2E_REPO/scripts/lib/eval.sh"
+    printf '%b\n' 'a\t1\tA\t0\t0\t0' 'b\t1\tpath:brain/x/A.md\t0\t0\t0' \
+      'a\t1\tA\t1\t2\t2' 'b\t1\tpath:brain/x/A.md\t1\t3\t3' | mm_eval_summary "$data/display"
+  )"
+  assert_contains "$out" "distinct=0 unresolved=0 distinct_gained=0" "conflicting ranks exclude group"
+  assert_contains "$out" "distinct_conflicts=1" "count conflicting group once"
   assert_eq "$before" "$(cksum "$log")" "paired eval preserves caller ledger"
+}
+# A first-match reader must handle more output than a pipe buffer.
+paired_many_matches() {
+  local data="$E2E_ROOT/many-matches" rc=0 out
+  mkdir -p "$data/brain/x"
+  awk 'BEGIN {for (i=0;i<20000;i++) print "Token"}' > "$data/brain/x/Many.md"
+  printf 'many\tToken\tMany\n' > "$data/cases.tsv"
+  out="$(e2e_mm eval --fixture "$data")" || rc=$?
+  assert_eq 0 "$rc" "many matches in ordinary evaluation"
+  assert_contains "$out" 'case=many hit=1 rank=1' "many matches first rank"
+  assert_contains "$out" 'hit_at_k=100 cases=1 hits=1' "many matches complete summary"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --fixture "$data")" || rc=$?
+  assert_eq 0 "$rc" "many matches in paired evaluation"
+  assert_contains "$out" 'case=many off_hit=1 off_rank=1 on_hit=1 on_rank=1' "many matches both ranks"
+  assert_contains "$out" 'complete=1 off_pass=1 on_pass=1' "many matches complete pair"
+}
+
+paired_target_identity() {
+  local data="$E2E_ROOT/paired-identity" rc out order
+  local by_alias=$'alias\tneedle\tAlias' by_path=$'path\tneedle\tpath:brain/x/Target.md'
+  mkdir -p "$data/brain/x"
+  printf 'needle [[Target]]\n' > "$data/brain/x/Hub.md"
+  printf '%s\n' --- 'title: Actual Title' 'aliases: [Alias]' --- elsewhere > "$data/brain/x/Target.md"
+  for order in alias-first path-first; do
+    if [ "$order" = alias-first ]; then
+      printf '%s\n' "$by_alias" "$by_path" > "$data/cases.tsv"
+    else
+      printf '%s\n' "$by_path" "$by_alias" > "$data/cases.tsv"
+    fi
+    rc=0
+    out="$(e2e_mm eval --compare-graph --fixture "$data")" || rc=$?
+    assert_eq 1 "$rc" "$order below threshold"
+    assert_contains "$out" 'case=alias off_hit=0 off_rank=0 on_hit=0 on_rank=0' "$order alias has no score"
+    assert_contains "$out" 'case=path off_hit=0 off_rank=0 on_hit=1 on_rank=2' "$order real path gains"
+    assert_contains "$out" 'gained=1 lost=0 improved=0 declined=0 unchanged=0 neither=1' "$order raw counts"
+    assert_contains "$out" 'distinct=1 unresolved=1 distinct_gained=1' "$order independent gain"
+  done
+  printf 'title\tneedle\tActual Title\n%s\n' "$by_path" > "$data/cases.tsv"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --fixture "$data")" || rc=$?
+  assert_eq 0 "$rc" "only graph-on controls the paired gate"
+  assert_contains "$out" 'complete=1 off_pass=0 on_pass=1' "off failure does not change the gate"
+  assert_contains "$out" 'gained=2 lost=0' "equivalent title and path keep both scores"
+  assert_contains "$out" 'distinct=1 unresolved=0 distinct_gained=1' "equivalent targets form a single gain"
+
+  printf '%s\n' --- 'title: Duplicate' --- SharedMarker > "$data/brain/x/A.md"
+  printf '%s\n' --- 'title: Duplicate' --- elsewhere > "$data/brain/x/B.md"
+  printf 'stem\tneedle\tTarget\nmissing\tneedle\tAbsent\nduplicate\tSharedMarker\tDuplicate\n' > "$data/cases.tsv"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --fixture "$data")" || rc=$?
+  assert_eq 1 "$rc" "unresolved rows remain in the positive denominator"
+  assert_contains "$out" 'case=duplicate off_hit=1 off_rank=1 on_hit=1 on_rank=1' "ambiguous title preserves raw score"
+  assert_contains "$out" 'distinct=0 unresolved=3' "hidden stem, missing and duplicate title"
+
+  printf '%s\n' --- 'title: 1' --- NumberMarker > "$data/brain/x/First.md"
+  printf '%s\n' --- 'title: 001' --- NumberMarker > "$data/brain/x/Second.md"
+  printf 'one\tNumberMarker\t1\npadded\tNumberMarker\t001\n' > "$data/cases.tsv"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --fixture "$data")" || rc=$?
+  assert_eq 0 "$rc" "literal numeric titles"
+  assert_contains "$out" 'distinct=2 unresolved=0' "padded title remains distinct"
+  assert_contains "$out" 'distinct_unchanged=2' "both numeric titles resolved"
 }
 paired_eval_suite

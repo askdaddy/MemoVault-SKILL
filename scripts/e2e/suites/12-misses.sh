@@ -7,10 +7,16 @@ assert_eq "" "$(e2e_mm misses)" "absent ledger has no ranking"
 e2e_mm new x First --kind atom --body TokenZ >/dev/null
 log="$E2E_VAULT/.memovault/ledger.log"
 : > "$log"
-check_metrics "$(e2e_mm health)" miss_7d=0 miss_keys_7d=0 miss_repeat_7d=0
+check_metrics "$(e2e_mm health)" miss_7d=0 miss_keys_7d=0 miss_repeat_7d=0 \
+  miss_recovered_7d=0 miss_followed_unrecovered_7d=0 miss_without_followup_7d=0 \
+  miss_trace_coverage_rate=-1 miss_recovery_rate=-1 miss_without_followup_rate=-1
 e2e_mm recall "zzx zzy" --trace T.a >/dev/null
 e2e_mm recall --trace T.b --after-miss T.a "zzx zzy" >/dev/null
 e2e_mm recall --trace T.c --after-miss T.b TokenZ >/dev/null
+# The final hit recovers T.b only. T.a has a failed direct retry.
+check_metrics "$(e2e_mm health)" miss_tracked_7d=2 miss_recovered_7d=1 \
+  miss_followed_unrecovered_7d=1 miss_without_followup_7d=0 \
+  miss_trace_coverage_rate=100 miss_recovery_rate=50 miss_without_followup_rate=0
 e2e_mm recall "  zzx   zzy " --trace U.a >/dev/null
 e2e_mm search TokenZ --trace U.b --after-miss U.a >/dev/null
 e2e_mm search NoSuchKey --trace U.c --after-miss U.a >/dev/null
@@ -34,6 +40,8 @@ check_metrics "$summary" miss_7d=9 miss_unkeyed_7d=1 miss_invalid_hits_7d=1 miss
   miss_repeat_keys_7d=3 miss_repeat_7d=4 miss_persistent_keys_7d=2 miss_mixed_keys_7d=1 \
   miss_single_keys_7d=1 miss_tracked_7d=6 miss_retry_7d=2 miss_retry_hit_7d=1 \
   miss_search_7d=1 miss_search_hit_7d=1 miss_new_7d=1 miss_append_7d=1 \
+  miss_recovered_7d=2 miss_followed_unrecovered_7d=1 miss_without_followup_7d=3 \
+  miss_trace_coverage_rate=66 miss_recovery_rate=33 miss_without_followup_rate=50 \
   search_7d=2 capture_after_miss_7d=3
 case "$summary" in *zzx*|*T.a*) e2e_fail "sensitive detail in health" ;; esac
 snap="$E2E_VAULT/.memovault/health-snap.log"
@@ -83,7 +91,8 @@ assert_contains "$(printf '%s\n' "$ranking" | tail -1)" 'query="j"' "ties use by
 : > "$log"
 e2e_mm recall "aabb ccdd" >/dev/null
 e2e_mm recall "aabb_ccdd" >/dev/null
-check_metrics "$(e2e_mm health)" miss_keys_7d=2 miss_repeat_7d=0 miss_tracked_7d=0
+check_metrics "$(e2e_mm health)" miss_keys_7d=2 miss_repeat_7d=0 miss_tracked_7d=0 \
+  miss_trace_coverage_rate=0 miss_recovery_rate=-1 miss_without_followup_rate=-1
 
 # Unavailable, conflicting and out-of-order sources cannot confirm a follow-up.
 a='ts=2026-11-25T08:00:00Z'
@@ -98,6 +107,7 @@ $a $s trace=D.b parent=D.a q=q hits=1
 $a $r trace=D.a $miss
 $b $s trace=D.c parent=D.a q=q hits=1
 $a $s trace=X.c parent=D.a q=q hits=1
+ts=2026-11-25T08:00:01Z $s trace=D.d parent=D.a q=q hits=1
 $a $r trace=C.a $miss
 $a $s trace=C.b parent=C.a q=q hits=1
 $a $s trace=D.e parent=D.a q=q hits=1
@@ -112,7 +122,19 @@ $a event=recall q=y hits=1.5
 ts=2026-11-25T08:00:01Z $r trace=F.a $miss
 EOF
 check_metrics "$(E2E_REAL_DATE="$(command -v date)" PATH="$clock_bin:$PATH" e2e_mm health)" \
-  miss_7d=4 miss_unkeyed_7d=1 miss_invalid_hits_7d=2 miss_search_7d=0 miss_mixed_keys_7d=1
+  miss_7d=4 miss_unkeyed_7d=1 miss_invalid_hits_7d=2 miss_search_7d=0 miss_mixed_keys_7d=1 \
+  miss_tracked_7d=1 miss_recovered_7d=0 miss_followed_unrecovered_7d=0 miss_without_followup_7d=1 \
+  miss_trace_coverage_rate=25 miss_recovery_rate=0 miss_without_followup_rate=100
+
+# A malformed ID only contributes to total misses. A self-link cannot count as a retry.
+cat > "$log" <<EOF
+$a $r trace=A.a $miss
+$a $r trace=B.b paths= qv=1 key=71 parent=B.b q=q token_n=1 hits=0 top=
+$a $r trace=broken $miss
+EOF
+check_metrics "$(E2E_REAL_DATE="$(command -v date)" PATH="$clock_bin:$PATH" e2e_mm stats)" \
+  miss_7d=3 miss_tracked_7d=2 miss_recovered_7d=0 miss_followed_unrecovered_7d=0 \
+  miss_without_followup_7d=2 miss_trace_coverage_rate=66 miss_recovery_rate=0 miss_without_followup_rate=100
 E2E_VAULT="$old_vault"
 
 # Distinct follow-ups may both refer to the original failed attempt.
@@ -122,5 +144,28 @@ e2e_mm new x Rescue --kind atom --body RescueToken >/dev/null
 e2e_mm recall AbsentToken --trace F.a >/dev/null
 e2e_mm recall RescueToken --trace F.b --after-miss F.a >/dev/null
 e2e_mm search RescueToken --trace F.c --after-miss F.a >/dev/null
-check_metrics "$(e2e_mm health)" miss_tracked_7d=1 miss_retry_hit_7d=1 miss_search_hit_7d=1
+e2e_mm cite Rescue --trace F.b >/dev/null
+e2e_mm cite Rescue --trace F.b >/dev/null
+check_metrics "$(e2e_mm health)" miss_tracked_7d=1 miss_retry_hit_7d=1 miss_search_hit_7d=1 \
+  miss_recovered_7d=1 miss_recovery_rate=100 cite_7d=2 read_7d=0 \
+  tracked_hits_7d=1 tracked_cite_hits_7d=1 cite_conversion_rate=100 read_conversion_rate=0
+
+# One parent recovered twice, one failed search, one capture and one untouched.
+log="$E2E_VAULT/.memovault/ledger.log"
+ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+cat >> "$log" <<EOF
+ts=$ts $r trace=G.a $miss
+ts=$ts $s trace=G.b parent=G.a q=q hits=0
+ts=$ts $r trace=I.a $miss
+ts=$ts $r trace=J.a $miss
+EOF
+cp "$log" "$log.base"
+for op in append new; do
+  cp "$log.base" "$log"
+  printf 'ts=%s event=capture trace_v=1 trace=I.b parent=I.a title=x kind=atom op=%s\n' "$ts" "$op" >> "$log"
+  check_metrics "$(e2e_mm health)" miss_7d=4 miss_tracked_7d=4 miss_retry_hit_7d=1 \
+    miss_search_7d=2 miss_search_hit_7d=1 "miss_${op}_7d=1" miss_recovered_7d=1 \
+    miss_followed_unrecovered_7d=2 miss_without_followup_7d=1 \
+    miss_trace_coverage_rate=100 miss_recovery_rate=25 miss_without_followup_rate=25
+done
 E2E_VAULT="$old_vault"

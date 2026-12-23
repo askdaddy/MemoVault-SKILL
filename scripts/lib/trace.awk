@@ -130,12 +130,23 @@ END {
         reads += seen_read[id]
         cites += seen_cite[id]
     }
-    for (id in miss_time) if (attempts[id] == 1) tracked_misses++
     for (id in from) {
         parent = from[id]
         if (attempts[id] != 1 || attempts[parent] != 1) continue
         credit(parent,kind[id])
-        if (found[id]) credit(parent,kind[id] "_hit")
+        followed[parent] = 1
+        if (found[id]) {
+            credit(parent,kind[id] "_hit")
+            recovered[parent] = 1
+        }
+    }
+    # A retry and a search can recover the same parent. Keep the union.
+    for (id in miss_time) {
+        if (attempts[id] != 1) continue
+        tracked_misses++
+        if (id in recovered) rescued++
+        else if (id in followed) unresolved++
+        else unseen++
     }
     for (k in freq) {
         keys++
@@ -168,5 +179,11 @@ END {
     print "miss_mixed_keys_7d=" classes["mixed"]+0
     print "miss_single_keys_7d=" classes["single"]+0
     print "miss_tracked_7d=" tracked_misses+0
+    print "miss_recovered_7d=" rescued+0
+    print "miss_followed_unrecovered_7d=" unresolved+0
+    print "miss_without_followup_7d=" unseen+0
+    print "miss_trace_coverage_rate=" rate(tracked_misses, misses)
+    print "miss_recovery_rate=" rate(rescued, tracked_misses)
+    print "miss_without_followup_rate=" rate(unseen, tracked_misses)
     for (i=1; i<=size; i++) print "miss_" actions[i] "_7d=" counts[actions[i]]+0
 }

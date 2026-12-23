@@ -1338,3 +1338,10 @@ observation layer still discarded it. The approved design reuses the
 resolved path and explicit caller-supplied attempt. Review checks four
 reference forms, interleaved callers, ambiguous names and protocol preview.
 No new configuration is installed by this change.
+
+## 2026-12-23 · Issue #19 · Direct recovery
+
+Retry and search totals overlap. The approved partition counts each valid
+parent once after collision checks. Review uses a shared parent, a retry
+chain, missing evidence and empty denominators. Existing summary, hints,
+query ranking and snapshot comparisons retain their previous meanings.

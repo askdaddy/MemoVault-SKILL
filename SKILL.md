@@ -263,6 +263,16 @@ and name the direct parent. For example, if the first two calls miss,
 Use this pair on an authorized `new` or `append` only when it follows that
 miss. Preserve the existing one-retry limit, dedupe and consent rules.
 Legacy `capture_after_miss_7d` still uses timing or token overlap.
+
+For health and stats, start with `miss_trace_coverage_rate`. Of Z explicit
+misses, M have unique trace evidence (`miss_tracked_7d`). Partition M into
+A (`miss_recovered_7d`), F (`miss_followed_unrecovered_7d`) and U
+(`miss_without_followup_7d`). Any successful direct retry or public search
+wins once, even if both succeed. A new note or append alone belongs in F.
+U means no direct follow-up was observed. Missing logs and the window end
+can hide later actions. Do not infer abandonment. For Z/M/A/F/U = 6/4/1/2/1,
+coverage M/Z is 66%, `miss_recovery_rate` A/M is 25% and
+`miss_without_followup_rate` U/M is 25%. An empty denominator gives -1.
 Keep query details out of shared reports.
 
 ### Graph

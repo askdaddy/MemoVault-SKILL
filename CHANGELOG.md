@@ -30,6 +30,8 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 - Carry task and attempt identifiers through supported automatic recalls.
   Attribute reads and citations by the unique resolved candidate path,
   including references by title or alias. Existing rules stay in place.
+- Report miss coverage and count each tracked miss once as recovered,
+  followed without recovery or without an observed follow-up.
 
 ## [0.11.1] - 2026-12-21
 

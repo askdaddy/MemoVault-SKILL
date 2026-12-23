@@ -252,6 +252,16 @@ summary=
 每类按直接来源去重，同一来源可有多类行为。零覆盖时写明证据不足。
 `capture_after_miss_7d` 仍按时间或词重叠推断捕获次数，不能与来源数直接相减。
 
+### 直接找回与证据覆盖
+
+按同一滚动 168 小时窗列出 Z = `miss_7d`、M = `miss_tracked_7d`。
+按唯一父尝试核对 M = A + F + U。A = `miss_recovered_7d` 为直接重试或公开搜索找回，
+两者都成功也只记一次。F = `miss_followed_unrecovered_7d` 为有跟进但未找回，
+包括仅新建或追加。U = `miss_without_followup_7d` 为未观察到跟进，可能缺记录或刚到窗口末尾，
+不能推断用户放弃。Z/M/A/F/U 为 6/4/1/2/1 时，`miss_trace_coverage_rate`（M/Z）为 66%，
+`miss_recovery_rate`（A/M）与 `miss_without_followup_rate`（U/M）均为 25%。
+-1 标记样本不足。只归档汇总，不列查询、路径或标识。
+
 ### Comparing orphan counts across methods
 
 Record `orphan_mode` beside `orphan_pct`. With `relations_v1` the denominator

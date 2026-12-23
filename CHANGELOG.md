@@ -17,6 +17,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 - Share local Markdown memory across agents and check directory access
   and search availability offline with `doctor`. Keep `preflight` compatible.
+- Introduce a shared, byte-addressable relation scanner for local Markdown
+  and Wiki links. Report ambiguous titles and aliases instead of selecting
+  a note by filesystem order.
 
 ## [0.11.1] - 2026-12-21
 

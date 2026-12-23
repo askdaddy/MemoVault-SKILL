@@ -42,6 +42,9 @@ MM_VAULT="${AGENT_MEMO_VAULT:-$HOME/.agent-memo-vault}"
 
 # shellcheck source=lib/path.sh
 . "$MM_ROOT/lib/path.sh" || exit 1
+# shellcheck source=lib/relations.sh
+[ -s "$MM_ROOT/lib/relations.awk" ] && [ -s "$MM_ROOT/lib/relations.sh" ] &&
+  . "$MM_ROOT/lib/relations.sh" || mm_die "incomplete relation runtime"
 # shellcheck source=lib/fs.sh
 . "$MM_ROOT/lib/fs.sh"
 # shellcheck source=lib/rewrite.sh

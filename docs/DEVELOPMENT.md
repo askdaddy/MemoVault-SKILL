@@ -127,3 +127,15 @@ uses an isolated temp directory.
 Use `scripts/release.sh sync` after editing `VERSION`. Check the release
 section and metadata with `scripts/release.sh check`. The [release
 guide](RELEASE.md) covers verification, publication and recovery.
+
+## Extending relation v1
+
+Source `scripts/lib/relations.sh` with the normal path guards and consult
+[the record contract](ARCHITECTURE.md#internal-relation-records-v1).
+Validate the version with `mm_check_relations` before use. Reject unknown
+major versions before writing. Consumers must work with the first eleven
+fields alone and ignore trailing fields, reserved for optional source ID,
+target ID, relation type and provenance in v0.13.0. Paths identify files
+within one scan only. Never infer persistent IDs or populate frontmatter
+from the catalog. Keep the byte-span and distribution tests in suites 18
+and 09 when adding a runtime component.

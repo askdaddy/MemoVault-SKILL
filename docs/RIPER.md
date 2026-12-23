@@ -1303,3 +1303,12 @@ mode so distill provenance closes the loop.
 - The approved plan covers offline diagnostics and two isolated callers.
 - Execute added doctor, access checks and shared-directory guidance.
 - Review uses a disposable vault and command sentinels for external actions.
+
+## 2026-12-22 · Issue #11 · Relation contract
+
+Research found filename-order collisions and divergent link interpretation.
+The approved design uses a per-call inventory and a portable awk scanner
+instead of a rendering dependency. Execute adds occurrence spans, explicit
+resolution states and install guards. Review checks suites 09, 14 and 18,
+including byte positions, duplicate titles and optional schema fields.
+Graph queries and mutations follow in #12 and #13.

@@ -114,3 +114,13 @@ EOF
 check_metrics "$(E2E_REAL_DATE="$(command -v date)" PATH="$clock_bin:$PATH" e2e_mm health)" \
   miss_7d=4 miss_unkeyed_7d=1 miss_invalid_hits_7d=2 miss_search_7d=0 miss_mixed_keys_7d=1
 E2E_VAULT="$old_vault"
+
+# Distinct follow-ups may both refer to the original failed attempt.
+old_vault="$E2E_VAULT"
+E2E_VAULT="$E2E_ROOT/explicit-parent"
+e2e_mm new x Rescue --kind atom --body RescueToken >/dev/null
+e2e_mm recall AbsentToken --trace F.a >/dev/null
+e2e_mm recall RescueToken --trace F.b --after-miss F.a >/dev/null
+e2e_mm search RescueToken --trace F.c --after-miss F.a >/dev/null
+check_metrics "$(e2e_mm health)" miss_tracked_7d=1 miss_retry_hit_7d=1 miss_search_hit_7d=1
+E2E_VAULT="$old_vault"

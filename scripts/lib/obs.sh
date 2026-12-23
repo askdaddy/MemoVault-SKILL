@@ -50,21 +50,11 @@ mm_obs_hex() {
 }
 
 mm_obs_access() {
-  local event="$1" ref="$2" file="$3" title="$4" kind="$5" trace="$6"
-  local path="" count=0 f
+  # Both callers pass the unique physical file returned by mmfs_locate.
+  # Rechecking the spelling would discard valid title and alias evidence.
+  local event="$1" file="$2" title="$3" kind="$4" trace="$5" path=""
   if [ -n "$trace" ] && [ -f "$file" ] && [[ "$file" == "$MM_VAULT"/brain/* ]]; then
     path="${file#"$MM_VAULT"/}"
-    if [ "$ref" != "$path" ] && [ "$ref.md" != "$path" ] && [ "$ref" != "$file" ]; then
-      # The legacy resolver picks the first basename. Ambiguous titles give no evidence.
-      if [ "$ref.md" != "${file##*/}" ]; then
-        path=""
-      else
-        while IFS= read -r -d '' f; do
-          [ "${f##*/}" != "$ref.md" ] || count=$((count+1))
-        done < <(find "$MM_VAULT/brain" "$MM_VAULT/daily" -type f -print0 2>/dev/null)
-        [ "$count" = 1 ] || path=""
-      fi
-    fi
   fi
   if [ -n "$path" ]; then
     mm_obs_log "event=$event" "trace_v=1" "trace=$trace" "path=$(printf '%s' "$path" | mm_obs_hex)" "title=$title" "kind=$kind"
@@ -81,7 +71,7 @@ mm_obs_cite() {
     kind="$(mmfs_get_prop "$file" kind)"
     [ -n "$kind" ] || kind="-"
   fi
-  mm_obs_access cite "$title" "$file" "$title" "$kind" "${2:-}"
+  mm_obs_access cite "$file" "$title" "$kind" "${2:-}"
   printf 'cited=%s\n' "$title"
 }
 

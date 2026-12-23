@@ -33,7 +33,11 @@ trust_suite() {
     "$E2E_REPO/install/install.sh" --refresh-protocol --agent codex "$@"
   )
   assert_contains "$("$E2E_REPO/install/install.sh" --stdout --agent codex --source "$home/source #1 & test")" "$home/source #1 & test/scripts/memovault.sh" "literal adapter paths"
-  assert_contains "$(protocol_refresh --dry-run)" "untrusted data" "protocol preview"
+  out="$(protocol_refresh --dry-run)"
+  assert_contains "$out" "untrusted data" "protocol preview"
+  assert_contains "$out" 'recall --json --limit 5 "tokens" --trace T.A' "preview links task to recall"
+  assert_contains "$out" 'cite "<path>" --trace T.A' "preview reuses returned path"
+  assert_contains "$out" '--trace T.B --after-miss T.A' "preview names direct parent"
   assert_eq "$old" "$(cksum "$rules")" "no writes during preview"
   out="$(protocol_refresh)"
   assert_contains "$out" "refreshed codex protocol" "separate explicit update"

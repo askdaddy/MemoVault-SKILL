@@ -25,7 +25,11 @@ Plain-text output from older installations has the same trust limits.
 ### 1. Recall - automatic, every task
 
 At the start of answering a user request, before you respond:
-- Run one `__MEMOVAULT_HELPER__ recall --json "<1-3 distinctive tokens>"` (prefer `--limit 5`).
+- On supporting helpers run one `__MEMOVAULT_HELPER__ recall --json --limit 5 "tokens" --trace T.A`
+  with 1-3 distinctive tokens. Replace T.A with an opaque random task ID T
+  and a fresh attempt A, each using ASCII letters, digits, underscores or
+  hyphens. Never reuse the example or encode user, project or query data.
+  If tracing is unavailable, omit the flag and its value.
   Do not dump 4+ keywords. Flags may precede the query
   (`recall --json --limit 5 "tokens"`); the query must not start with `--`.
   If recall is unavailable, fall back to `search`.
@@ -35,20 +39,13 @@ At the start of answering a user request, before you respond:
   It ranks by token overlap, then heat/kind. Prefer the top hits; `read` at
   most 3 notes per task (usually 1). Use `search` or `moc <domain>` for maps.
   For CLI commands use `snip search` / `snip get`.
-- When a note materially affects your answer, `read` it if the snippet is
-  not enough, then `__MEMOVAULT_HELPER__ cite "<title>"` and mention the
-  note briefly. Do not cite unused ritual hits.
+- When a note materially affects your answer, mention it briefly. Use
+  `__MEMOVAULT_HELPER__ read --json "<path>" --trace T.A` if needed, and
+  `__MEMOVAULT_HELPER__ cite "<path>" --trace T.A` even for direct use of a
+  snippet. Use the returned path and the same attempt that supplied it.
+  Omit tracing for unknown origins. Never add calls to improve metrics.
 - If the first recall misses, retry once with the shortest distinctive token,
-  then `search`. If still nothing, skip silently. Do not narrate
-  "nothing found".
-
-- Optional tracing on supporting helpers only. Supply `--trace T.A` with a
-  fresh opaque random task ID T and a new A per recall (ASCII letters,
-  digits, underscores or hyphens). Reuse the exact pair after the returned
-  path on read or cite, including direct citation of a useful snippet.
-  Omit it for unknown sources. Missing or conflicting evidence cannot
-  establish use. Never add calls to improve metrics.
-
+  then use public search if needed. Do not narrate unsuccessful lookups.
 - After a tracked miss, an intended retry, public search or authorized
   new/append can use `--trace T.B --after-miss T.A`. B is a fresh attempt
   in the same task, A the direct miss. Keep the existing retry, dedupe

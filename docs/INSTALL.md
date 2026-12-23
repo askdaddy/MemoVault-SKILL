@@ -293,6 +293,14 @@ No source, vault, or other agent is updated. For a rules-only or standalone
 target, use `--stdout --agent <name>` to review the protocol separately.
 A stable upgrade does not automatically change existing agent rules.
 
+Check that the preview includes `recall --json` with `--trace T.A`,
+reuse of the returned path for reads and citations, and direct parents
+for follow-ups. T.A is a placeholder. The caller supplies a fresh task
+identifier and distinct attempts. An old managed block can still retrieve
+notes while reporting zero attribution coverage. Check the active host
+rules separately from the installed version. Keep existing rules unchanged
+until a separate refresh is authorized.
+
 ## 9. Uninstall
 
 Remove the injected stub files listed by `--dry-run`, delete

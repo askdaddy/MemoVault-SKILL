@@ -82,3 +82,43 @@ mv "$log" "$log.saved"
 mkdir "$log"
 assert_eq "$legacy" "$(e2e_mm recall UniqueTrace --limit 2 --trace D.1 2>/dev/null)" "ledger failure preserves results"
 E2E_VAULT="$old_vault"
+
+# Each spelling must join on its own. A prior successful read or citation
+# within a reused trace could otherwise mask a broken spelling.
+trace_reference_case() {
+  local E2E_VAULT="$E2E_ROOT/trace-$1" ref="$2"
+  mkdir -p "$E2E_VAULT/brain/eng"
+  printf '%s\n' --- 'title: Display Name' 'aliases: [Short Name]' 'kind: atom' --- ReferenceMarker \
+    > "$E2E_VAULT/brain/eng/File.md"
+  assert_contains "$(e2e_mm recall ReferenceMarker --trace R.a)" 'brain/eng/File.md' "$1 recall"
+  assert_contains "$(e2e_mm read "$ref" --trace R.a)" ReferenceMarker "$1 read"
+  assert_eq "cited=$ref" "$(e2e_mm cite "$ref" --trace R.a)" "$1 cite"
+  check_metrics "$(e2e_mm health)" recall_7d=1 read_7d=1 cite_7d=1 \
+    tracked_hits_7d=1 tracked_read_hits_7d=1 tracked_cite_hits_7d=1
+}
+trace_reference_case path brain/eng/File.md
+trace_reference_case stem File
+trace_reference_case title 'Display Name'
+trace_reference_case alias 'Short Name'
+
+trace_shared_alias_case() {
+  local E2E_VAULT="$E2E_ROOT/trace-shared" path=brain/eng/First.md
+  mkdir -p "$E2E_VAULT/brain/eng"
+  printf '%s\n' --- 'aliases: [Shared]' 'kind: atom' --- SharedMarker > "$E2E_VAULT/$path"
+  printf '%s\n' --- 'aliases: [Shared]' 'kind: atom' --- OtherMarker > "$E2E_VAULT/brain/eng/Second.md"
+  e2e_mm recall SharedMarker --trace R.a >/dev/null
+  assert_exit_nonzero "ambiguous alias cannot be read" e2e_mm read Shared --trace R.a
+  assert_eq cited=Shared "$(e2e_mm cite Shared --trace R.a)" "ambiguous cite retains legacy output"
+  e2e_mm read "$path" --trace S.a >/dev/null
+  check_metrics "$(e2e_mm health)" tracked_hits_7d=1 tracked_read_hits_7d=0 tracked_cite_hits_7d=0
+
+  # The second task has the same query. Its earlier read cannot count for
+  # either attempt. The explicit path permits a direct citation for R only.
+  e2e_mm recall SharedMarker --trace S.a >/dev/null
+  e2e_mm cite "$path" --trace R.a >/dev/null
+  check_metrics "$(e2e_mm health)" tracked_hits_7d=2 tracked_read_hits_7d=0 tracked_cite_hits_7d=1
+  e2e_mm read "$path" --trace S.a >/dev/null
+  e2e_mm cite "$path" --trace S.a >/dev/null
+  check_metrics "$(e2e_mm health)" tracked_read_hits_7d=1 tracked_cite_hits_7d=2
+}
+trace_shared_alias_case

@@ -1330,3 +1330,11 @@ recovery without a permanent index. Review covers both source and target
 moves, interruption and separate simulated agent homes. The integration
 gate compares the same Git archive on macOS and Linux against the existing
 v0.11.1 recall fixtures. Release and global installation remain separate.
+
+## 2026-12-23 · Issue #18 · Recall attribution
+
+The relation resolver could open a unique title or alias while the
+observation layer still discarded it. The approved design reuses the
+resolved path and explicit caller-supplied attempt. Review checks four
+reference forms, interleaved callers, ambiguous names and protocol preview.
+No new configuration is installed by this change.

@@ -210,12 +210,17 @@ JSON line with `trust` set to `untrusted`, `source`, `path` and `text`.
 Recall includes title, kind and heat. Search text retains its line number.
 Read preserves the complete Markdown. An empty result emits no records.
 
-### Optional recall tracing (v0.11.0, #3)
+### Linking a recall to its use
 
 Use a fresh, opaque random task ID T and a different attempt A for each
 recall. Both parts use ASCII letters, digits, underscores or hyphens. Pass
 the same `--trace T.A` and a returned relative path to read or cite.
-Omit the option when the origin is unknown. Never reuse example IDs.
+Generate T independently for each task. Never derive it from the user,
+project or query. T.A below represents a placeholder, not a literal ID.
+Use the returned path whenever possible. An unambiguous stem, title or
+alias also works if it resolves to the same displayed path. No credit
+carries across a rename. Omit tracing if the helper or caller cannot
+support it or the origin is unknown. Never reuse example IDs.
 
 ```bash
 "$MM" recall --trace k72x.1 "travel dates"
@@ -349,7 +354,10 @@ Plain-text output from older installations has the same trust limits.
 ### Recall (automatic)
 
 At the start of answering a user request:
-1. Run one `recall --json` with **1-3 distinctive tokens** (prefer `--limit 5`).
+1. On a supporting helper use `recall --json --limit 5 "tokens" --trace T.A`
+   with **1-3 distinctive tokens**. Replace T.A as described under
+   [linking a recall to its use](#linking-a-recall-to-its-use). When
+   tracing is unavailable, make the same single call without `--trace`.
    Do not dump 4+ keywords; `hint=wide_query` means cut the query. Fall back
    to `search` if needed. Helper token-ORs the words (they need not be a
    consecutive phrase). Flags may precede the query
@@ -359,11 +367,14 @@ At the start of answering a user request:
    disclosure: use titles/snippets first; `read` at most **3** notes per
    task (usually 1). To open a domain map, use `search` or `moc <domain>`
    — not `recall`. For CLI commands use `snip search` / `snip get`.
-3. When a note materially affects the answer, `read` it if the snippet is
-   not enough, then `cite "<title>"` and mention the note briefly. Do not
-   `cite` unused ritual hits. A start-of-turn recall is not usage by itself.
-4. If the first recall misses, retry once with the shortest distinctive token,
-   then `search`. If still nothing, skip silently (do not narrate).
+3. Only when a note materially affects the answer, cite its returned path
+   and mention the note briefly. Use `read --json "<path>" --trace T.A`
+   only if needed and `cite "<path>" --trace T.A` with the original attempt.
+   A helpful snippet may be cited directly. Omit the flag without evidence.
+4. On a miss, retry once with the shortest distinctive token, then use
+   public search if needed. Give each intended follow-up its own attempt
+   and name the direct miss with `--after-miss` as in [miss diagnostics](#miss-diagnostics-v0110-4).
+   Do not narrate unsuccessful lookups or add calls to increase coverage.
 
 ### Capture (semi-automatic)
 

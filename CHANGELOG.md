@@ -27,6 +27,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
   and promotion suggestions. Flag orphan deltas across counting methods.
 - Preserve supported local Markdown and Wiki links when moving or renaming
   a note. Verify staged changes and retain recovery data if rollback fails.
+- Carry task and attempt identifiers through supported automatic recalls.
+  Attribute reads and citations by the unique resolved candidate path,
+  including references by title or alias. Existing rules stay in place.
 
 ## [0.11.1] - 2026-12-21
 

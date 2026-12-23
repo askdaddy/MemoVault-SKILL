@@ -296,7 +296,7 @@ mmfs_read() {
   else
     cat "$file" || return $?
   fi
-  mm_obs_access read "$ref" "$file" "$t" "$k" "${2:-}"
+  mm_obs_access read "$file" "$t" "$k" "${2:-}"
 }
 
 mmfs_daily_path() {

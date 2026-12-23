@@ -307,3 +307,12 @@ Remove the injected stub files listed by `--dry-run`, delete
 `~/.agents/skills/memovault/`, and (optionally) remove the `agent-memo-vault`
 entry from `obsidian.json`. The vault `~/.agent-memo-vault/` is your data; the
 installer never deletes it.
+
+### Optional caller groups
+
+The caller can append `--agent NAME` to recall on helpers that advertise
+the flag. Use only the actual host name listed by `install/targets.sh`.
+Do not assume that an installed adapter proves which agent initiated a
+request. Leave out the flag on older helpers and for unknown callers.
+No global configuration change, automatic protocol refresh or telemetry
+service is required. Keep explicit attempt IDs independent of this label.

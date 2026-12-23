@@ -30,6 +30,9 @@ At the start of answering a user request, before you respond:
   and a fresh attempt A, each using ASCII letters, digits, underscores or
   hyphens. Never reuse the example or encode user, project or query data.
   If tracing is unavailable, omit the flag and its value.
+  On helpers supporting caller groups, add `--agent codex` for a known
+  Codex caller or use the actual supported agent name. Omit it when
+  unknown. Never send user, machine, project or path identifiers.
   Do not dump 4+ keywords. Flags may precede the query
   (`recall --json --limit 5 "tokens"`); the query must not start with `--`.
   If recall is unavailable, fall back to `search`.

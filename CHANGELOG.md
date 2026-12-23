@@ -20,6 +20,8 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 - Introduce a shared, byte-addressable relation scanner for local Markdown
   and Wiki links. Report ambiguous titles and aliases instead of selecting
   a note by filesystem order.
+- Record optional caller, helper version, graph mode and ranked candidate
+  origins in the existing recall event. Report exposure and use by position.
 
 ### Changed
 

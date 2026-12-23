@@ -416,3 +416,36 @@ private manifest and snapshots for manual recovery. These are excluded
 from graph scans. Disk use is about twice the Markdown inventory while
 staging. This is a single-writer operation without a filesystem-wide
 transaction, crash-proof journal, external file watcher or lock service.
+
+## Candidate attribution
+
+A public recall still appends one line. Between `parent=` and `q=`, the
+optional token `obs=1:codex:0.11.1:1:foi` gives schema, declared caller,
+validated helper version, graph switch and a code per displayed position.
+A dash represents an empty list. Full text (f) takes precedence. Graph-only
+results keep their first inclusion direction, outgoing (o) before incoming
+(i) for each seed. Join direction to final paths after truncation. The
+sort, returned records, trace prefix and terminal top field stay unchanged.
+The graph switch alone says nothing about whether any neighbor was shown.
+
+Read the fixed slot only. Old or unsupported layouts have unknown dimensions.
+Validate each independent dimension. A broken code list or length mismatch
+moves the vector to unknown origin and rank without discarding valid path
+evidence. Do not backfill or parse snippets. `graph_enabled_7d`,
+`graph_disabled_7d`, `graph_unknown_7d` and `version_unknown_7d` count
+calls. The ledger remains sensitive. No new query or path copy is needed.
+
+E = `exposures_7d` counts returned positions. E_t = `tracked_exposures_7d`
+requires a unique attempt and valid candidate paths after collision checks.
+`read_exposures_7d` and `cite_exposures_7d` count positions independently
+once per action, using E_t for `exposure_read_rate` and `exposure_citation_rate`.
+Each origin and one-based rank group has the same six fields. Include
+unknown rows to reconcile E and E_t. `origin_coverage_rate` is the share of
+E with a known direction or full-text source. Caller groups use the recall
+as their unit, even for misses. They inherit the declared caller from the
+original attempt. Unlinked events stay outside these conversions.
+
+With fewer than two distinct known callers having tracked hits,
+`shared_paths_7d` is -1. Otherwise count unique relative paths cited by
+at least two such callers, without printing paths. Self-reporting cannot
+prove identity, authorship, continuity after renaming or net graph benefit.

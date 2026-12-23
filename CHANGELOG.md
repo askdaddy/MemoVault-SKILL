@@ -13,6 +13,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- Share local Markdown memory across agents and check directory access
+  and search availability offline with `doctor`. Keep `preflight` compatible.
+
 ## [0.11.1] - 2026-12-21
 
 ### Changed

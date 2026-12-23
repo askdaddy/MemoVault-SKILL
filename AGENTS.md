@@ -11,7 +11,7 @@ Human contributors: read this too. It is the project charter.
 ## 1. Project identity
 
 **MemoVault** is a pure local filesystem skill. It teaches coding agents how to
-sink knowledge into an Obsidian vault using bash commands. No Obsidian plugin is
+share knowledge in a local Markdown directory using bash commands. No Obsidian plugin is
 required, and the Obsidian desktop app / CLI is not a runtime dependency: the
 helper reads and writes plain markdown directly under `$AGENT_MEMO_VAULT`.
 Humans may open the same vault in Obsidian for browsing.
@@ -90,7 +90,7 @@ in `scripts/lib/snip.sh`. There is no `cli`
 mode, no Obsidian binary probe, and no GUI launch. `MM_FORCE_FS` is accepted
 for backward compatibility but ignored (the runtime is always shell).
 
-Full surface: `version`, `check-update`, `preflight`, `upgrade`, `new`, `append`, `prepend`, `read`,
+Full surface: `version`, `check-update`, `preflight`, `doctor`, `upgrade`, `new`, `append`, `prepend`, `read`,
 `distill`, `daily`, `search`, `recall`, `cite`, `feedback`, `dedupe`, `suggest`,
 `tags`, `by-tag`, `backlinks`, `links`, `orphans`, `unresolved`, `move`,
 `rename`, `promote`, `supersede`, `moc`, `by-heat`, `health`, `stats`, `eval`,

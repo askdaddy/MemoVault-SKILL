@@ -48,7 +48,8 @@ MM_VAULT="${AGENT_MEMO_VAULT:-$HOME/.agent-memo-vault}"
 # shellcheck source=lib/fs.sh
 . "$MM_ROOT/lib/fs.sh"
 # shellcheck source=lib/rewrite.sh
-. "$MM_ROOT/lib/rewrite.sh"
+[ -s "$MM_ROOT/lib/rewrite.awk" ] && [ -s "$MM_ROOT/lib/rewrite.sh" ] &&
+  . "$MM_ROOT/lib/rewrite.sh" || mm_die "incomplete relocation runtime"
 # shellcheck source=lib/classify.sh
 . "$MM_ROOT/lib/classify.sh"
 # shellcheck source=lib/obs.sh
@@ -301,8 +302,10 @@ Graph:
   unresolved                    missing local references
 
 Organize / curate:
-  move <note> <folder-or-path>  (filesystem move; links not auto-updated)
-  rename <note> "<New Title>"  (link-safe: rewrites [[wikilinks]] across vault)
+  move <note> <folder-or-path>  preserve local Markdown and Wiki links
+  rename <note> "<New Title>"  update title and supported local links
+  On a recovery warning, stop writers and inspect the reported vault-local
+  manifest and snapshots before restoring files. See SKILL.md.
   promote <note>                seedling -> growing -> evergreen
   moc <domain>                  (re)generate the domain index note
 

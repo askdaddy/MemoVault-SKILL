@@ -1320,3 +1320,13 @@ The approved plan shares one validated v1 view across query projections,
 with distinct graph and brain inventory scopes. Review checks an independent
 graph fixture, legacy snapshots, both search backends and unchanged recall
 fixtures. No historical reports were edited.
+
+## 2026-12-22 · Issue #13 · Safe relocation and integration
+
+Relative destinations depend on both endpoints. The approved plan replaces
+move-first text substitution with staged byte edits and a v1 graph check.
+A private snapshot costs temporary space but supports comparison and
+recovery without a permanent index. Review covers both source and target
+moves, interruption and separate simulated agent homes. The integration
+gate compares the same Git archive on macOS and Linux against the existing
+v0.11.1 recall fixtures. Release and global installation remain separate.

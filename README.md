@@ -107,9 +107,17 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" new travel "Trip Plan" --kind atom --tags trip --body "See [[City Guide]]"
 "$MM" search "Trip Plan" --limit 10
 "$MM" backlinks "Trip Plan"
-"$MM" rename "Trip Plan" "Trip Plan 2026"   # wikilinks across the vault are rewritten
+"$MM" rename "Trip Plan" "Trip Plan 2026"   # preserve local links
 "$MM" promote "Trip Plan 2026"
 ```
+
+Use `move` or `rename` for single notes. From `brain/eng/Task.md`,
+`[run](../ops/Runbook.md#part)` and `[[Runbook]]` can reach the same file.
+When Task moves into `eng/archive/`, the relative path gains another `../`.
+The helper preserves single-line local links, skips code, and leaves
+reference-style links alone. Manual editor moves bypass this protection.
+Pause other writers, resolve conflicts with explicit paths, and follow the
+[recovery guide](SKILL.md#recovering-a-failed-move-or-rename) on interruption.
 
 In this repo during development, use `./scripts/memovault.sh` instead.
 

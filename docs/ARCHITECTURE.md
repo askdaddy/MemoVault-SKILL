@@ -1,15 +1,14 @@
 # Architecture
 
 This document describes how MemoVault works internally: the single shell
-layer, the data flow, and the wikilink rewrite strategy.
+layer, the data flow, and local link preservation.
 
 ## 1. Goals and non goals
 
 Goals:
 - Let any coding agent share a local Markdown knowledge base with bash.
 - Require no Obsidian plugin, no `obsidian` binary, and no running desktop app.
-- Provide link-safe `rename` (rewrites `[[wikilinks]]` across the vault) in pure
-  shell, so the graph stays consistent without Obsidian.
+- Preserve resolved Wiki and Markdown links through `move` and `rename`.
 - Work on macOS, Linux, and Windows via WSL2 from the same bash scripts.
 
 Non goals (this version):
@@ -18,8 +17,7 @@ Non goals (this version):
 - A custom daemon or background indexer.
 - Native PowerShell business logic for Windows (WSL2 only).
 - Wrapping the `pet` binary, gist/TOML sync, or executing stored snippets.
-- A perfect Markdown AST (nested fences, inline code containing `[[...]]`).
-  The rewriter handles fenced code blocks; inline code is not protected in v1.
+- Full Markdown rendering. The scanner skips fenced and inline code.
 
 ## 2. Layers
 
@@ -39,7 +37,7 @@ Non goals (this version):
                           |
           +---------------v---------------+
           |  scripts/lib/fs.sh            |  plain markdown +
-          |  scripts/lib/rewrite.sh        |  rg/grep/awk + wikilink rewrite
+          |  scripts/lib/rewrite.sh        |  staged local link edits
           +---------------+---------------+
                           |
                           v
@@ -92,7 +90,7 @@ Preflight never queries GitHub.
 ## 5. Operation mapping
 
 Dispatch is the `main()` case in `scripts/memovault.sh`. Vault CRUD and
-graph/search live in `scripts/lib/fs.sh`, `rename` in `lib/rewrite.sh`,
+graph/search live in `scripts/lib/fs.sh`, relocation in `lib/rewrite.sh`,
 ledger/health/suggest in `lib/obs.sh`, `eval` in `lib/eval.sh`, and CLI
 snippets in `lib/snip.sh`. There is
 no second runtime column; the table is single-track.
@@ -123,8 +121,8 @@ no second runtime column; the table is single-track.
 | `backlinks` | unique, non-self sources of a resolved target |
 | `links` | outgoing identities with the first Wiki spelling preferred over Markdown |
 | `orphans` / `unresolved` | no outside incoming edge to a brain note / missing targets and classified diagnostics |
-| `move` | `mv` only; basename preserved so wikilinks stay valid |
-| `rename` | `mv` + `lib/rewrite.sh` rewrites `[[wikilinks]]` across the vault and updates the target file's `title:` |
+| `move` | relocate a note, adjusting incoming and outgoing relative links |
+| `rename` | use the same path mapping and update the existing title field |
 | `promote` | awk edit frontmatter `heat` and `updated` |
 | `supersede` | mark old `status: superseded`; update new `supersedes` + pointers |
 | `moc` | list domain files, group by heat, write index |
@@ -189,9 +187,9 @@ The resulting file is plain markdown that humans can also open in Obsidian.
 - Invalid frontmatter on `prepend`/`promote` -> the helper aborts with a clear
   message and does not write.
 - Write outside vault -> refused by the path resolver.
-- `rename` after `mv` succeeds but a per-file rewrite fails -> the helper
-  returns non-zero and prints the failing path to stderr. The renamed file is
-  not rolled back (documented limitation; a later entry may add a retry).
+- Relocation failure returns nonzero. If rollback cannot safely restore the
+  previous state, keep the private recovery data and report its path.
+  See [recovery instructions](../SKILL.md#recovering-a-failed-move-or-rename).
 
 ## 8. Security boundary
 
@@ -378,3 +376,32 @@ and can remove an orphan from `orphans`, but never contributes to inventory
 coverage. Orphan snapshots mark `orphan_mode=relations_v1` separately from
 the rolling 168-hour event window. Keep the original arithmetic and warn
 once when comparing a valid orphan percentage across methods.
+
+## Preserving local links during relocation
+
+Resolve the old identity and verify an unoccupied destination in `brain/`
+or `daily/`. The note trees and metadata directory must have physical
+roots. A file symlink directly dependent on the old path blocks relocation.
+Under a private `.memovault/relocate.*/` directory, snapshot the regular
+Markdown inventory. Use the v1 scanner on this snapshot, plan byte edits
+for the mapped source and target, then rescan the proposed tree. Check
+each occurrence in inventory order, including state, syntax, mapped paths,
+label and fragment. A new ambiguity, missing edge or unexpected resolution
+aborts the operation. Unrelated missing references remain untouched.
+
+Markdown destinations are relative to the final source directory. Escape
+special path characters and retain the original label, fragment, optional
+title and delimiters. A bare Wiki name stays unchanged on a folder move.
+When renaming, retain distinct valid aliases and update matching names
+or explicit paths. The renderer preserves CRLF and the last newline state.
+An existing title field follows a changed basename. Other metadata,
+including domain, is left alone.
+
+Recheck the inventory and compare originals before committing. Install
+the destination without clobbering it, replace edited sources, verify the
+copies and retire the old path last. On failure, revert only copies that
+still match the proposal. A failed rollback or interruption can leave a
+private manifest and snapshots for manual recovery. These are excluded
+from graph scans. Disk use is about twice the Markdown inventory while
+staging. This is a single-writer operation without a filesystem-wide
+transaction, crash-proof journal, external file watcher or lock service.

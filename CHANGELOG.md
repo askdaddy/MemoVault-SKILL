@@ -25,6 +25,8 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 - Use exact local links for graph queries, one-hop recall, orphan counts
   and promotion suggestions. Flag orphan deltas across counting methods.
+- Preserve supported local Markdown and Wiki links when moving or renaming
+  a note. Verify staged changes and retain recovery data if rollback fails.
 
 ## [0.11.1] - 2026-12-21
 

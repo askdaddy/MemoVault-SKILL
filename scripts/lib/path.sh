@@ -107,7 +107,7 @@ mm_path_start() {
   esac
   case "$1" in
     backlinks|recall|eval) mm_path_tree "$MM_VAULT" ;;
-    search|tags|tag|by-tag|moc|by-heat|suggest|health|stats|dedupe|rename|snip|snippet|orphans|unresolved)
+    search|tags|tag|by-tag|moc|by-heat|suggest|health|stats|dedupe|move|rename|snip|snippet|orphans|unresolved)
       mm_path_tree "$MM_VAULT/brain"
       mm_path_tree "$MM_VAULT/daily" ;;
   esac

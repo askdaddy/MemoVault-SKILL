@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Agent A and B are separate CLI processes with independent HOME directories.
+relocate_suite() {
+  local E2E_VAULT="$E2E_ROOT/shared" home_a="$E2E_ROOT/agent-a" home_b="$E2E_ROOT/agent-b"
+  local a b expected="$E2E_ROOT/expected" graph
+  mkdir -p "$home_a" "$home_b"
+  HOME="$home_a" e2e_mm new ops Restore --kind atom --body "restore-fact" >/dev/null
+  HOME="$home_a" e2e_mm new eng Task --kind atom --body 'task-needle [restore](../ops/Restore.md#part)' >/dev/null
+  a="$E2E_VAULT/brain/eng/Task.md"
+  b="$E2E_VAULT/brain/ops/Restore.md"
+  assert_contains "$(HOME="$home_b" e2e_mm recall task-needle)" "title=Restore" "second agent recalls neighbor"
+  assert_eq 'brain/eng/Task.md' "$(HOME="$home_b" e2e_mm backlinks Restore)" "second agent traces source"
+  HOME="$home_a" e2e_mm rename Restore Recovery
+  HOME="$home_a" e2e_mm move Recovery brain/ref/
+  assert_contains "$(cat "$a")" '../ref/Recovery.md#part' "moving target updates incoming link"
+  HOME="$home_a" e2e_mm move Task brain/eng/archive/
+  assert_contains "$(HOME="$home_b" e2e_mm read Task)" '../../ref/Recovery.md#part' "moving source updates outgoing link"
+  assert_eq 'brain/eng/archive/Task.md' "$(HOME="$home_b" e2e_mm backlinks Recovery)" "second agent follows new paths"
+  assert_contains "$(HOME="$home_b" e2e_mm recall task-needle)" "title=Recovery" "second agent recalls renamed target"
+  assert_eq '' "$(e2e_mm unresolved)" "round trip has no missing references"
+  e2e_mm move Task brain/eng/
+  e2e_mm move Recovery brain/ops/
+  e2e_mm rename Recovery Restore
+  assert_contains "$(cat "$a")" '../ops/Restore.md#part' "source round trip"
+  printf '%s\r\n' --- 'title: Restore' 'aliases: [Res]' 'x: [[Restore]]' --- > "$b"
+  printf '%s' '[[Restore]] [self](Restore.md)' >> "$b"
+  byte_fixture() {
+    printf '中文\t%s\r\n' "[[$1|view]] [[$1#h|label]] [[Res]] [[brain/ops/$1.md]]"
+    printf '%s\r\n' '`[[Restore]]` https://example.org/Restore.md [[Restore Drill]]' \
+      '```' '[[Restore]] [same](../ops/Restore.md)' '```'
+    printf '%s' "[X](../ops/$2.md#h \"keep\") [X](<../ops/$2.md>)"
+  }
+  byte_fixture Restore Restore > "$a"
+  touch "$E2E_VAULT/brain/ops/Restore Drill.md"
+  graph="$(e2e_mm orphans)"
+  e2e_mm rename Restore '新名 [draft]'
+  byte_fixture '新名 [draft]' '新名%20%5Bdraft%5D' > "$expected"
+  assert_eq 0 "$(cmp -s "$a" "$expected"; echo $?)" "source exact bytes including CRLF and no final newline"
+  b="$E2E_VAULT/brain/ops/新名 [draft].md"
+  assert_grep '^title: 新名 \[draft\]' "$b" "new title"
+  assert_grep '^x: \[\[Restore\]\]' "$b" "unrelated metadata unchanged"
+  assert_contains "$(cat "$b")" '[[新名 [draft]]] [self](新名%20%5Bdraft%5D.md)' "self links"
+  assert_eq "$graph" "$(e2e_mm orphans)" "same orphan set"
+  assert_eq '' "$(e2e_mm unresolved)" "no introduced breaks"
+  assert_exit_nonzero "occupied target" e2e_mm move Task 'brain/ops/新名 [draft].md'
+  assert_eq 0 "$(cmp -s "$a" "$expected"; echo $?)" "conflict changes no bytes"
+  e2e_mm move Task brain/eng/Task.md
+  assert_file "$a" "same path is a no-op"
+  touch "$E2E_VAULT"/brain/{eng,ops}/Twin.md
+  printf '%s\n' '[[Twin]]' > "$a"
+  assert_exit_nonzero "reject affected ambiguous link" e2e_mm rename brain/eng/Twin.md Different
+  printf '%s\n' '[[brain/eng/Twin]] [[brain/ops/Twin]] [[Missing]]' > "$a"
+  e2e_mm rename brain/eng/Twin.md Different
+  assert_eq '[[brain/eng/Different]] [[brain/ops/Twin]] [[Missing]]' "$(cat "$a")" "only intended identity changes"
+  assert_eq 0 "$(find "$E2E_VAULT" -name 'relocate.*' | wc -l | tr -d ' ')" "no staging leftovers"
+}
+
+relocate_failures() {
+  local E2E_VAULT="$E2E_ROOT/faults" bin="$E2E_ROOT/inject" a b rc report stage
+  mkdir -p "$bin" "$E2E_VAULT/brain/eng"
+  a="$E2E_VAULT/brain/eng/A.md"
+  b="$E2E_VAULT/brain/eng/B.md"
+  printf '[[B]]' > "$a"; printf 'original' > "$b"
+  cat > "$bin/cp" <<'SH'
+#!/usr/bin/env bash
+case "$FAULT:$*" in
+  prepare:*before/*) exit 1 ;;
+  edit:*pending) printf 'external' > "$AGENT_MEMO_VAULT/brain/eng/A.md" ;;
+esac
+exec /bin/cp "$@"
+SH
+  cat > "$bin/mv" <<'SH'
+#!/usr/bin/env bash
+case "$FAULT:$*" in
+  middle:*retired|blocked:*retired|blocked:*restore*) exit 1 ;;
+  interrupt:*retired) kill -TERM "$PPID"; exit 1 ;;
+esac
+exec /bin/mv "$@"
+SH
+  chmod +x "$bin/cp" "$bin/mv"
+  fault_run() {
+    rc=0
+    report="$(PATH="$bin:$PATH" FAULT="$1" e2e_mm rename B C 2>&1)" || rc=$?
+    assert_eq 1 "$rc" "fail closed on $1"
+  }
+  printf 'original\000unsafe' > "$b"
+  assert_exit_nonzero "refuse binary source" e2e_mm rename B C
+  printf 'original' > "$b"
+  fault_run prepare
+  assert_eq 'original' "$(cat "$b")" "preparation failure keeps original"
+  fault_run edit
+  assert_eq 'external' "$(cat "$a")" "keep independent edit"
+  printf '[[B]]' > "$a"
+  fault_run middle
+  assert_eq '[[B]]' "$(cat "$a")" "rollback changed link"
+  assert_eq 'original' "$(cat "$b")" "rollback source"
+  assert_exit_nonzero "no residual destination" test -e "$E2E_VAULT/brain/eng/C.md"
+  fault_run blocked
+  assert_contains "$report" "recovery required" "failed rollback names recovery area"
+  stage="$(find "$E2E_VAULT/.memovault" -type d -name 'relocate.*' | head -1)"
+  assert_file "$stage/manifest" "protected recovery manifest"
+  assert_eq '[[B]]' "$(cat "$stage/before/brain/eng/A.md")" "intact recovery copy"
+  cp "$stage/before/brain/eng/A.md" "$a"
+  fault_run interrupt
+  assert_contains "$report" "recovery required" "interruption provides instructions"
+  assert_eq 2 "$(find "$E2E_VAULT/.memovault" -type d -name 'relocate.*' | wc -l | tr -d ' ')" "retain both recovery areas"
+  relocate_complete=yes
+}
+relocate_complete=no
+relocate_suite
+relocate_failures
+assert_eq yes "$relocate_complete" "relocation suite complete"

@@ -855,48 +855,5 @@ mmfs_orphans() {
 
 mmfs_unresolved() { mm_rel_project missing; }
 
-mmfs_move() {
-  local ref="$1" to="$2" file dest parent
-  file="$(mmfs_locate "$ref")"
-  [ -n "$file" ] || mm_die "note not found: $ref"
-  [ -n "$to" ] || mm_die "missing destination"
-  case "$to" in /*) dest="$to" ;; *) dest="$MM_VAULT/$to" ;; esac
-  if [[ "$to" == */ ]] || [ -d "$dest" ]; then
-    dest="${dest%/}/${file##*/}"
-  fi
-  mm_path_require "$dest"
-  [ ! -e "$dest" ] || mm_die "destination already exists"
-  parent="${dest%/*}"
-  mkdir -p "$parent" || mm_die "cannot create destination"
-  mv "$file" "$dest" || mm_die "move failed"
-  mm_log "moved: ${file#"$MM_VAULT"/} -> ${dest#"$MM_VAULT"/}"
-}
-
-mmfs_rename() {
-  local ref="$1" newname="$2"
-  local file; file="$(mmfs_locate "$ref")"
-  [ -n "$file" ] || mm_die "note not found: $ref"
-  local clean; clean="$(mmfs_sanitize_title "$newname")"
-  mm_path_syntax "$newname" && mm_path_component "$clean" || mm_die "invalid title"
-  local dest; dest="$(dirname "$file")/$clean.md"
-  mm_path_require "$dest"
-  [ "$file" = "$dest" ] && { mm_log "name unchanged"; return 0; }
-  # Capture old wikilink keys (stem, title, aliases) before the file moves.
-  local old_keys; old_keys="$(mm_wikilink_keys_for_file "$file")"
-  [ ! -e "$dest" ] || mm_die "destination already exists"
-  mv "$file" "$dest" || mm_die "rename failed"
-  # Update the destination's frontmatter title to the new sanitized title.
-  mmfs_set_prop "$dest" title "$clean"
-  # Rewrite [[Old]] / [[Old|label]] across brain/ and daily/.
-  local files_updated=0
-  if [ -n "$old_keys" ]; then
-    local rewrite_out rewrite_rc
-    rewrite_out="$(printf '%s\n' "$old_keys" | mm_rewrite_wikilinks "$clean")"
-    rewrite_rc=$?
-    if [ "$rewrite_rc" -ne 0 ]; then
-      mm_die "rename: wikilink rewrite failed (note already renamed to ${dest#"$MM_VAULT"/})"
-    fi
-    files_updated="${rewrite_out#files_updated=}"
-  fi
-  mm_log "renamed: ${file#"$MM_VAULT"/} -> ${dest#"$MM_VAULT"/} (wikilinks updated: ${files_updated} files)"
-}
+mmfs_move() { mm_relocate move "$1" "$2"; }
+mmfs_rename() { mm_relocate rename "$1" "$2"; }

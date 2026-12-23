@@ -45,3 +45,33 @@ relation_suite() {
 relation_complete=no
 relation_suite
 assert_eq yes "$relation_complete" "relation assertions completed"
+
+identity_suite() {
+  local E2E_VAULT="$E2E_ROOT/identity" dir title='Runbook: Restore' ref op target other before
+  dir="$E2E_VAULT/brain/x"
+  mkdir -p "$dir"
+  target="$dir/Restore.md"
+  other="$dir/Runbook - Restore.md"
+  printf '%s\n' --- "title: $title" 'aliases: [Recover]' --- body > "$target"
+  printf 'different\n' > "$other"
+  cp "$target" "$E2E_ROOT/pristine"
+  before="$(cksum "$other" "$E2E_ROOT/pristine")"
+  for ref in "$title" Restore Recover brain/x/Restore.md; do
+    assert_eq "$(cat "$target")" "$(e2e_mm read "$ref")" "raw identity $ref"
+  done
+  assert_eq different "$(e2e_mm read 'Runbook - Restore')" "literal competing stem"
+  for op in append prepend; do
+    cp "$E2E_ROOT/pristine" "$target"
+    assert_eq brain/x/Restore.md "$(e2e_mm "$op" "$title" marker)" "$op uses original title"
+    assert_eq 1 "$(grep -cx marker "$target")" "one $op marker"
+    assert_eq "$before" "$(cksum "$other" "$E2E_ROOT/pristine")" "$op preserves other files"
+  done
+  printf '%s\n' --- 'title: Restore' 'aliases: [Recover]' --- other > "$dir/Conflict.md"
+  before="$(cksum "$dir"/*.md)"
+  for ref in Restore Recover brain/missing/Restore.md; do
+    assert_exit_nonzero "ambiguous or absent $ref" e2e_mm append "$ref" wrong
+  done
+  assert_eq "$before" "$(cksum "$dir"/*.md)" "failed writes preserve originals"
+  assert_eq "$(cat "$target")" "$(e2e_mm read brain/x/Restore.md)" "explicit path wins"
+}
+identity_suite

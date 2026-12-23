@@ -35,8 +35,7 @@ mmfs_sanitize_title() {
 
 # Bare names must be unique. Never use a partial inventory on failure.
 mmfs_find_note() {
-  local title hit
-  title="$(mmfs_sanitize_title "$1")"
+  local title="$1" hit
   mm_path_component "$title" || return 1
   hit="$(mm_relations "$title")" || return 1
   [ -n "$hit" ] || return 0
@@ -332,6 +331,10 @@ mmfs_get_prop() {
     /^---[[:space:]]*$/ { c++; next }
     c == 1 && $0 ~ "^"n":" {
       sub("^"n":[[:space:]]*", "")
+      sub(/[ \t\r]+$/, "")
+      q=substr($0,1,1)
+      if (length($0)>1 && (q=="\"" || q=="\047") && substr($0,length($0))==q)
+        $0=substr($0,2,length($0)-2)
       print
       exit
     }

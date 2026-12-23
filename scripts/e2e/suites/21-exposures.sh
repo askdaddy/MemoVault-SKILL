@@ -55,6 +55,23 @@ exposure_suite() {
   check_metrics "$(e2e_mm health)" exposures_7d=12 tracked_exposures_7d=6 miss_7d=1 \
     graph_enabled_7d=5 graph_disabled_7d=1 graph_unknown_7d=0 version_unknown_7d=0
 
+  local limit displayed expected vector code count row
+  for limit in 1 2 5; do
+    case "$limit" in 1) code=f ;; 2) code=fo ;; 5) code=foi ;; esac
+    count="${#code}"
+    expected="$(printf '%s\n' "$ranked" | head -n "$limit" | cut -d' ' -f1 | cut -d= -f2)"
+    displayed="$(e2e_mm recall --json DirectionNeedle --limit "$limit" --trace "L.$limit" | sed -n 's/.*"path":"\([^"]*\)".*/\1/p')"
+    assert_eq "$expected" "$displayed" "JSON paths match text at limit $limit"
+    vector="$(while IFS= read -r path; do
+      printf '%s' "$path" | od -An -v -tx1 | tr -d '[:space:]'
+      printf '\n'
+    done <<< "$expected" | paste -sd , -)"
+    row="$(tail -1 "$log")"
+    assert_contains "$row" " paths=$vector " "exact traced paths at limit $limit"
+    assert_contains "$row" " obs=1:unknown:$version:1:$code " "source sequence at limit $limit"
+    assert_contains "$row" " hits=$count " "hit count at limit $limit"
+  done
+
   # Broken optional metadata must not destroy independent path evidence.
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   path=627261696e2f782f536565642e6d64
@@ -72,3 +89,19 @@ EOF
     agent_unknown_recall_7d=3 agent_codex_recall_7d=1 version_unknown_7d=3 graph_unknown_7d=3
 }
 exposure_suite
+
+identity_exposure_suite() {
+  local E2E_VAULT="$E2E_ROOT/identity-exposure" dir
+  dir="$E2E_VAULT/brain/x"
+  mkdir -p "$dir"
+  printf '%s\n' --- 'title: Runbook: Restore' --- Original > "$dir/Restore.md"
+  printf '%s\n' 'CollisionNeedle [[Restore]]' > "$dir/Runbook - Restore.md"
+  e2e_mm recall CollisionNeedle --trace R.a >/dev/null
+  e2e_mm cite 'Runbook: Restore' --trace R.a >/dev/null
+  check_metrics "$(e2e_mm health)" origin_outgoing_cite_exposures_7d=1 origin_fulltext_cite_exposures_7d=0
+  printf '%s\n' --- 'title: Restore' --- Other > "$dir/Other.md"
+  e2e_mm recall CollisionNeedle --trace R.b >/dev/null
+  e2e_mm cite Restore --trace R.b >/dev/null
+  check_metrics "$(e2e_mm health)" tracked_cite_hits_7d=1 cite_7d=2
+}
+identity_exposure_suite

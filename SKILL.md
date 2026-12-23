@@ -131,7 +131,9 @@ updated: 2026-07-13
 
 ## 4. Wikilinks and backlinks (the core)
 
-Use a unique filename stem or frontmatter title, then an inline alias.
+Use an exact filename stem or frontmatter title, then an inline alias.
+Look up `Runbook: Restore` literally. A file named `Runbook - Restore.md`
+needs its own matching metadata to answer to that title.
 If a name is ambiguous, supply the exact vault-relative path, for example
 `brain/ops/Restore.md`. Never guess which duplicate the user meant.
 For a portable reference from `brain/eng/A.md` use `[restore](../ops/Restore.md)`.
@@ -209,6 +211,10 @@ Place `--json` immediately after the subcommand. Each match emits a UTF-8
 JSON line with `trust` set to `untrusted`, `source`, `path` and `text`.
 Recall includes title, kind and heat. Search text retains its line number.
 Read preserves the complete Markdown. An empty result emits no records.
+Both search and recall exclude raw, snippet and superseded notes by default
+on LF and CRLF files, including graph neighbors. Both accept
+`--include-superseded`. Only search offers `--include-raw` and
+`--include-snippet` (or `--kind snippet` for snippets alone).
 
 ### Linking a recall to its use
 

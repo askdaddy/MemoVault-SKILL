@@ -22,7 +22,7 @@ mm_relation_files() {
 mm_relations() {
   if [ -n "$MM_REL_DIR" ] && [ -n "${1:-}" ]; then
     LC_ALL=C MV_ROOT="$MM_VAULT" MV_LOOKUP="$1" awk -F '\t' '
-      $1==ENVIRON["MV_LOOKUP"] {
+      ("name:" $1)==("name:" ENVIRON["MV_LOOKUP"]) {
         if ($2=="?") {print "memovault: ambiguous note. Use a vault-relative path" > "/dev/stderr"; exit 1}
         print ENVIRON["MV_ROOT"] "/" $2; exit
       }' "$MM_REL_DIR/names"

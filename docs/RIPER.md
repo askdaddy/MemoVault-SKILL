@@ -1362,3 +1362,10 @@ A synthetic ring measures independent CLI calls, including graph setup.
 Review checks window boundaries, privacy, threshold and execution errors,
 both search backends, three benchmark sizes and the unchanged 20 cases.
 No continuous monitoring or real-vault study is part of this change.
+
+## 2026-12-23 · Issue #26 · Note identity and filters
+
+A filename derived from a title can point to a different file. Keep the
+approved equal-priority stem and title lookup and compare cached names
+as strings. Normalize CRLF at the property reader. Review uses colliding
+names, reversed inventories and filtered candidates in both directions.

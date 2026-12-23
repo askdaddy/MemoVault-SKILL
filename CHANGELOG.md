@@ -43,6 +43,8 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 - Resolve original titles literally across reads, writes and citations.
   Keep numeric names distinct and enforce recall filters on CRLF notes.
+- Protect fenced examples in blockquotes, preserve links after stray
+  brackets and quote special titles. Reject unclosed headers before relocation.
 
 ## [0.11.1] - 2026-12-21
 

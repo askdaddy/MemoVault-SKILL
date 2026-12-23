@@ -354,6 +354,11 @@ means the numeric orphan delta spans different counting rules.
 "$MM" moc "<domain>"                          # (re)generate domain index note
 ```
 
+Fenced examples inside blockquotes are protected. Frontmatter must start on
+the first line. Close it before moving notes, even if the first `---` was
+intended as a horizontal rule. The helper quotes special YAML titles such
+as `[Q1] report`. Keep using the original spelling when looking them up.
+
 ### Recovering a failed move or rename
 
 Use a trailing slash for a new directory. The helper needs temporary room

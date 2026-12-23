@@ -1369,3 +1369,10 @@ A filename derived from a title can point to a different file. Keep the
 approved equal-priority stem and title lookup and compare cached names
 as strings. Normalize CRLF at the property reader. Review uses colliding
 names, reversed inventories and filtered candidates in both directions.
+
+## 2026-12-23 · Issue #27 · Relocation boundaries
+
+Replaying #16 and #17 exposed both over-editing and skipped body links.
+The approved fix keeps byte offsets on the original lines and aligns the
+header and scalar rules. Independent tree comparisons complement staged
+relation checks. Review includes recovery faults and ambiguous headers.

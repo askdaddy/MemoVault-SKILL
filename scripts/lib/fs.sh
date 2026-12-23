@@ -88,6 +88,19 @@ mmfs_yaml_list() {
   printf ']'
 }
 
+# Quote YAML indicators, implicit numbers and other non-plain titles.
+mmfs_yaml_title() {
+  local t="$1" lower tick="'"
+  lower="$(printf '%s' "$t" | LC_ALL=C tr 'A-Z' 'a-z')"
+  case "$lower" in
+    true|false|yes|no|on|off|null|y|n|[0-9]*|[.+-]*|*' #'*|*': '*|*:|\
+    '['*|']'*|'{'*|'}'*|','*|'?'*|'#'*|'&'*|'*'*|'!'*|'|'*|'>'*|\
+    "'"*|'"'*|'%'*|'@'*|'`'*|'~')
+      printf "'%s'" "${t//$tick/$tick$tick}" ;;
+    *) printf '%s' "$t" ;;
+  esac
+}
+
 # Create a new note. Usage: mmfs_new <domain> <title> [tags_csv] [body] [kind]
 mmfs_new() {
   local domain="$1" title="$2" tags="${3:-}" body="${4:-}" kind="${5:-}"
@@ -113,7 +126,7 @@ mmfs_new() {
   esac
   {
     printf -- '---\n'
-    printf 'title: %s\n' "$title_clean"
+    printf 'title: %s\n' "$(mmfs_yaml_title "$title_clean")"
     printf 'domain: %s\n' "$domain"
     [ -n "$kind" ] && printf 'kind: %s\n' "$kind"
     printf 'tags: %s\n' "$(mmfs_yaml_list "$tags")"
@@ -328,15 +341,17 @@ mmfs_get_prop() {
   local file="$1" name="$2"
   [ -f "$file" ] || return 0
   awk -v n="$name" '
-    /^---[[:space:]]*$/ { c++; next }
-    c == 1 && $0 ~ "^"n":" {
+    NR==1 { if ($0 !~ /^---[ \t]*\r?$/) exit; next }
+    /^---[ \t]*\r?$/ { if (found) print value; exit }
+    !found && $0 ~ "^"n":" {
       sub("^"n":[[:space:]]*", "")
       sub(/[ \t\r]+$/, "")
       q=substr($0,1,1)
-      if (length($0)>1 && (q=="\"" || q=="\047") && substr($0,length($0))==q)
+      if (length($0)>1 && (q=="\"" || q=="\047") && substr($0,length($0))==q) {
         $0=substr($0,2,length($0)-2)
-      print
-      exit
+        if (q=="\047") gsub(/\047\047/,"\047")
+      }
+      value=$0; found=1
     }
   ' "$file"
 }

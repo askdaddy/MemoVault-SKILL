@@ -55,6 +55,65 @@ relocate_suite() {
   assert_eq 0 "$(find "$E2E_VAULT" -name 'relocate.*' | wc -l | tr -d ' ')" "no staging leftovers"
 }
 
+# Define the expected tree without using the scanner or any of its offsets.
+relocate_tree() {
+  local root="$1" name="$2" folder="$3" to="$4" back="$5"
+  mkdir -p "$root/x" "$root/$folder"
+  {
+    printf "$fmt" --- 'title: A' 'meta: [[B]] [go](B.md)' '---  ' \
+      '> ```md' '> [[B]] [go](B.md) [[CodeOnly]]' '> ```' \
+      '> ~~~' '> [[B]] [go](B.md) [[CodeOnly]]' '> ~~~' \
+      '`[[B]] [go](B.md)` \[[B]]' "[ orphan [go]($to) [[$name]]"
+    printf '%s' "[label]($to#part \"title\") [[$name#part|keep]] [[Short]]"
+  } > "$root/x/A.md"
+  {
+    printf "$fmt" --- "title: $name" 'aliases: [Short]' $'---\t'
+    printf '%s' "[home]($back#start) [[A]]"
+  } > "$root/$folder/$name.md"
+}
+
+relocate_boundaries() {
+  local E2E_VAULT eol fmt expected op
+  for eol in LF CRLF; do
+    fmt='%s\n'; [ "$eol" = CRLF ] && fmt='%s\r\n'
+    E2E_VAULT="$E2E_ROOT/boundary-$eol"
+    expected="$E2E_ROOT/expected-$eol"
+    relocate_tree "$E2E_VAULT/brain" B x B.md A.md
+    relocate_tree "$expected/rename" C x C.md A.md
+    relocate_tree "$expected/move" C ref ../ref/C.md ../x/A.md
+    assert_eq '' "$(e2e_mm unresolved)" "$eol quoted code creates no missing edges"
+    e2e_mm rename B C || e2e_fail "$eol rename"
+    assert_eq 0 "$(diff -r "$expected/rename" "$E2E_VAULT/brain" >/dev/null; echo $?)" "$eol rename exact tree"
+    e2e_mm move C brain/ref/ || e2e_fail "$eol move"
+    assert_eq 0 "$(diff -r "$expected/move" "$E2E_VAULT/brain" >/dev/null; echo $?)" "$eol move exact tree"
+    assert_eq "$(cat "$expected/move/ref/C.md")" "$(e2e_mm read Short)" "$eol alias still resolves"
+  done
+
+  E2E_VAULT="$E2E_ROOT/unclosed"
+  mkdir -p "$E2E_VAULT/brain/x"
+  printf '%s\n' --- Body 'title: This body must stay.' > "$E2E_VAULT/brain/x/B.md"
+  printf '%s' '[[B]] [go](B.md)' > "$E2E_VAULT/brain/x/A.md"
+  cp -R "$E2E_VAULT/brain" "$E2E_ROOT/prior-brain"
+  assert_exit_nonzero "refuse unclosed frontmatter" e2e_mm rename B C
+  assert_eq 0 "$(diff -r "$E2E_ROOT/prior-brain" "$E2E_VAULT/brain" >/dev/null; echo $?)" "unclosed header preserves tree"
+
+  for op in new rename; do
+    E2E_VAULT="$E2E_ROOT/special-$op"
+    if [ "$op" = new ]; then
+      e2e_mm new x '[Q1] report' --body QuarterNeedle >/dev/null
+    else
+      e2e_mm new x Before --body QuarterNeedle >/dev/null
+      e2e_mm rename Before '[Q1] report'
+    fi
+    assert_grep "^title: '\\[Q1\\] report'$" "$E2E_VAULT/brain/x/[Q1] report.md" "$op quotes YAML title"
+    assert_contains "$(e2e_mm recall --json QuarterNeedle)" '"title":"[Q1] report"' "$op canonical display title"
+    assert_contains "$(e2e_mm read '[Q1] report')" 'QuarterNeedle' "$op canonical lookup"
+  done
+  e2e_mm rename '[Q1] report' "[Q1] O'Brien"
+  assert_grep "^title: '\\[Q1\\] O''Brien'$" "$E2E_VAULT/brain/x/[Q1] O'Brien.md" "YAML apostrophe escaping"
+  assert_contains "$(e2e_mm recall --json QuarterNeedle)" "\"title\":\"[Q1] O'Brien\"" "apostrophe round trip"
+}
+
 relocate_failures() {
   local E2E_VAULT="$E2E_ROOT/faults" bin="$E2E_ROOT/inject" a b rc report stage
   mkdir -p "$bin" "$E2E_VAULT/brain/eng"
@@ -101,6 +160,7 @@ SH
   assert_file "$stage/manifest" "protected recovery manifest"
   assert_eq '[[B]]' "$(cat "$stage/before/brain/eng/A.md")" "intact recovery copy"
   cp "$stage/before/brain/eng/A.md" "$a"
+  assert_eq 'brain/eng/A.md' "$(e2e_mm backlinks B)" "recovery copies excluded from graph"
   fault_run interrupt
   assert_contains "$report" "recovery required" "interruption provides instructions"
   assert_eq 2 "$(find "$E2E_VAULT/.memovault" -type d -name 'relocate.*' | wc -l | tr -d ' ')" "retain both recovery areas"
@@ -108,5 +168,6 @@ SH
 }
 relocate_complete=no
 relocate_suite
+relocate_boundaries
 relocate_failures
 assert_eq yes "$relocate_complete" "relocation suite complete"

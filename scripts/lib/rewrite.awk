@@ -66,11 +66,17 @@ mode=="render" {
   }
   line=line substr($0,cursor-offset+1)
   if (src==old && name!=previous) {
-    if (FNR==1 && line ~ /^---\r?$/) front=1
-    else if (front && line ~ /^---\r?$/) front=0
+    if (FNR==1 && line ~ /^---[ \t]*\r?$/) front=1
+    else if (front && line ~ /^---[ \t]*\r?$/) front=0
     else if (front && line ~ /^title:/) {
       if (++titles>1) fail("duplicate title fields")
-      line="title: " name (line ~ /\r$/ ? "\r" : "")
+      match(line,/^title:[ \t]*/)
+      prefix=substr(line,1,RLENGTH)
+      if (prefix=="title:") prefix=prefix " "
+      rest=substr(line,RLENGTH+1)
+      if (rest ~ /^[|>]/) fail("unsupported multiline title")
+      match(rest,/[ \t]*\r?$/)
+      line=prefix ENVIRON["MV_SCALAR"] substr(rest,RSTART)
     }
   }
   printf "%s%s",line,(stop<bytes ? "\n" : "")
@@ -78,5 +84,6 @@ mode=="render" {
 }
 END {
   if (bad) exit 1
+  if (front) fail("unclosed title header")
   if (mode=="render" && used!=count) fail("incomplete edit")
 }

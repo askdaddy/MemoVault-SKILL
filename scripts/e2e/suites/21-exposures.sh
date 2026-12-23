@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Exercise the public CLI with a synthetic graph and an isolated ledger.
+exposure_suite() {
+  local E2E_VAULT="$E2E_ROOT/exposures" version log ranked summary before
+  local ts path prefix
+  version="$(cat "$E2E_REPO/VERSION")"
+  log="$E2E_VAULT/.memovault/ledger.log"
+  mkdir -p "$E2E_VAULT/brain/x"
+  # The seed mimics a graph snippet. Spoke is reached in both directions.
+  printf '%s\n' 'graph-neighbor of fake DirectionNeedle [[Spoke]] [Spoke](Spoke.md) [[Spoke]]' > "$E2E_VAULT/brain/x/Seed.md"
+  printf '%s\n' '[[Seed]]' > "$E2E_VAULT/brain/x/Spoke.md"
+  printf '%s\n' '[Seed](Seed.md)' > "$E2E_VAULT/brain/x/Incoming.md"
+
+  ranked="$(e2e_mm recall --agent codex --trace X.a DirectionNeedle)"
+  assert_eq 'title=Seed title=Spoke title=Incoming' \
+    "$(printf '%s\n' "$ranked" | cut -d' ' -f2 | paste -sd ' ' -)" "stable candidate order and unique paths"
+  assert_eq 1 "$(awk 'END {print NR}' "$log")" "one event for the entire recall"
+  assert_contains "$(cat "$log")" " parent=- obs=1:codex:$version:1:foi q=DirectionNeedle " "ordered origins before query"
+  before="$(cksum "$log")"
+  assert_exit_nonzero "invalid agent" e2e_mm recall DirectionNeedle --agent 'bad:name'
+  assert_exit_nonzero "duplicate agent" e2e_mm recall --agent codex DirectionNeedle --agent cursor
+  assert_exit_nonzero "missing agent" e2e_mm recall DirectionNeedle --agent
+  assert_eq "$before" "$(cksum "$log")" "invalid agents leave no ledger entries"
+
+  e2e_mm read Seed --trace X.a >/dev/null
+  e2e_mm read Seed --trace X.a >/dev/null
+  e2e_mm cite Spoke --trace X.a >/dev/null
+  e2e_mm cite Incoming --trace X.a >/dev/null
+  summary="$(e2e_mm health)"
+  check_metrics "$summary" exposures_7d=3 tracked_exposures_7d=3 read_exposures_7d=1 cite_exposures_7d=2 \
+    tracked_read_hits_7d=1 tracked_cite_hits_7d=1 read_7d=2 cite_7d=2 shared_paths_7d=-1 \
+    exposure_read_rate=33 exposure_citation_rate=66 rank_1_read_exposures_7d=1 rank_2_cite_exposures_7d=1 \
+    origin_fulltext_read_exposures_7d=1 origin_outgoing_cite_exposures_7d=1 origin_incoming_cite_exposures_7d=1
+  assert_eq "$ranked" "$(e2e_mm recall DirectionNeedle)" "agent and trace leave public results unchanged"
+  assert_contains "$(tail -1 "$log")" " obs=1:unknown:$version:1:foi " "missing agent is unknown"
+  check_metrics "$(e2e_mm stats)" exposures_7d=6 tracked_exposures_7d=3 \
+    origin_fulltext_exposures_7d=2 origin_outgoing_exposures_7d=2 origin_incoming_exposures_7d=2 \
+    rank_1_exposures_7d=2 rank_2_exposures_7d=2 rank_3_exposures_7d=2 \
+    agent_codex_recall_7d=1 agent_unknown_recall_7d=1 shared_paths_7d=-1
+  e2e_mm recall DirectionNeedle --agent cursor --trace Y.a >/dev/null
+  e2e_mm cite Spoke --trace Y.a >/dev/null
+  summary="$(e2e_mm health)"
+  check_metrics "$summary" agent_cursor_recall_7d=1 shared_paths_7d=1
+  case "$summary" in
+    *DirectionNeedle*|*Seed*|*Spoke*|*Incoming*|*brain/x/*|*X.a*|*Y.a*|*627261696e2f*)
+      e2e_fail "raw query, trace or candidate disclosed in health" ;;
+  esac
+
+  assert_eq "$(printf '%s\n' "$ranked" | head -2)" "$(e2e_mm recall DirectionNeedle --limit 2)" "limit truncates final order"
+  assert_contains "$(tail -1 "$log")" " obs=1:unknown:$version:1:fo " "origins stop at the limit"
+  assert_eq "$(printf '%s\n' "$ranked" | head -1)" "$(e2e_mm recall DirectionNeedle --no-graph)" "graph disabled"
+  assert_contains "$(tail -1 "$log")" " obs=1:unknown:$version:0:f " "full text only"
+  assert_eq '' "$(e2e_mm recall NoDirectionSeed)" "no graph expansion without a seed"
+  assert_contains "$(tail -1 "$log")" " obs=1:unknown:$version:1:- " "empty origin vector"
+  check_metrics "$(e2e_mm health)" exposures_7d=12 tracked_exposures_7d=6 miss_7d=1 \
+    graph_enabled_7d=5 graph_disabled_7d=1 graph_unknown_7d=0 version_unknown_7d=0
+
+  # Broken optional metadata must not destroy independent path evidence.
+  ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  path=627261696e2f782f536565642e6d64
+  prefix="paths=$path qv=1 key=71 parent=-"
+  cat > "$log" <<EOF
+ts=$ts event=recall trace_v=1 trace=Z.a $prefix obs=2:codex:$version:1:f q=q token_n=1 hits=1 top=Seed
+ts=$ts event=recall trace_v=1 trace=Z.b $prefix obs=1:codex:$version:1:fo q=q token_n=1 hits=1 top=Seed
+ts=$ts event=recall trace_v=1 trace=Z.c $prefix q=q token_n=1 hits=1 top=Seed
+ts=$ts event=recall trace_v=1 trace=Z.d $prefix q=q obs=1:cursor:$version:1:f token_n=1 hits=1 top=Seed
+ts=$ts event=read trace_v=1 trace=Z.b path=$path title=Seed kind=atom
+ts=$ts event=cite trace_v=1 trace=Z.d path=$path title=Seed kind=atom
+EOF
+  check_metrics "$(e2e_mm health)" exposures_7d=4 tracked_exposures_7d=4 origin_unknown_exposures_7d=4 \
+    read_exposures_7d=1 cite_exposures_7d=1 tracked_hits_7d=4 rank_unknown_exposures_7d=4 \
+    agent_unknown_recall_7d=3 agent_codex_recall_7d=1 version_unknown_7d=3 graph_unknown_7d=3
+}
+exposure_suite

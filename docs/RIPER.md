@@ -1345,3 +1345,10 @@ Retry and search totals overlap. The approved partition counts each valid
 parent once after collision checks. Review uses a shared parent, a retry
 chain, missing evidence and empty denominators. Existing summary, hints,
 query ranking and snapshot comparisons retain their previous meanings.
+
+## 2026-12-23 · Issue #20 · Source and position
+
+Display text can imitate a graph hint. The approved design joins structured
+directions after truncation, preserving the actual ranking. Review compares
+both output formats and replays old and new ledger records. Evidence is
+counted separately for positions, recall attempts and shared cited paths.

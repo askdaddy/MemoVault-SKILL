@@ -51,6 +51,104 @@ function remember_hits(id, value,    n,p,i,key) {
         candidate[key] = 1
     }
     origin[id] = $1
+    shown[id] = substr(value,7)
+}
+
+# Only the fixed slot after a versioned key and parent can carry dimensions.
+# Invalid dimensions cannot override independently valid path evidence.
+function context(pos,    parts,n) {
+    agent = graph = "unknown"
+    codes = ""
+    if ($pos != "qv=1" || $(pos+1) !~ /^key=/ || $(pos+2) !~ /^parent=/ ||
+        $(pos+3) !~ /^obs=1:/ || $(pos+4) !~ /^q=/) return
+    n = split($(pos+3), parts, ":")
+    if (n != 5) return
+    if (parts[2] in allowed) agent = parts[2]
+    if (parts[3] ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) versions++
+    if (parts[4] ~ /^[01]$/) graph = parts[4]
+    if (graph == "0" && parts[5] ~ /[oi]/) return
+    if (parts[5] ~ /^[foi]+$/ && length(parts[5]) == hits+0) codes = parts[5]
+}
+
+function direction(list,i,    tag) {
+    tag = substr(list,i,1)
+    return (tag in directions ? directions[tag] : "unknown")
+}
+
+# Unknown legacy lists are counted as a block. Never loop on an unchecked hits field.
+function show_positions(list,num,    i) {
+    displayed[""] += num
+    if (list == "") {
+        displayed["origin_unknown_"] += num
+        displayed["rank_unknown_"] += num
+        return
+    }
+    if (num > max_rank) max_rank = num
+    for (i=1; i<=num; i++) {
+        displayed["origin_" direction(list,i) "_"]++
+        displayed["rank_" i "_"]++
+    }
+}
+
+function conversion(group,rd,ct) {
+    linked[group]++
+    opened[group] += rd
+    cited[group] += ct
+}
+
+function link_positions(id,a,    p,n,i,rd,ct,path,rank) {
+    n = split(shown[id],p,",")
+    if (a != "unknown" && !(a in known)) { known[a]=1; agents++ }
+    for (i=1; i<=n; i++) {
+        path = p[i]
+        rd = ((id SUBSEP path) in read_path)
+        ct = ((id SUBSEP path) in cite_path)
+        rank = (sources[id] == "" ? "unknown" : i)
+        conversion("",rd,ct)
+        conversion("origin_" direction(sources[id],i) "_",rd,ct)
+        conversion("rank_" rank "_",rd,ct)
+        if (!ct || a == "unknown") continue
+        if (!(path in first_agent)) first_agent[path] = a
+        else if (a != first_agent[path] && !shared[path]++) shared_count++
+    }
+}
+
+function positions(group,    t) {
+    t = linked[group]+0
+    print group "exposures_7d=" displayed[group]+0
+    print group "tracked_exposures_7d=" t
+    print group "read_exposures_7d=" opened[group]+0
+    print group "cite_exposures_7d=" cited[group]+0
+    print group "exposure_read_rate=" rate(opened[group],t)
+    print group "exposure_citation_rate=" rate(cited[group],t)
+}
+
+function caller(a,    g) {
+    g = "agent_" a "_"
+    print g "recall_7d=" calls[a]+0
+    print g "recall_hits_7d=" returned[a]+0
+    print g "tracked_hits_7d=" good[a]+0
+    print g "tracked_read_hits_7d=" read_calls[a]+0
+    print g "tracked_cite_hits_7d=" cite_calls[a]+0
+    print g "miss_7d=" zeros[a]+0
+    print g "miss_tracked_7d=" parents[a]+0
+    print g "miss_recovered_7d=" wins[a]+0
+    print g "miss_followed_unrecovered_7d=" failures[a]+0
+    print g "miss_without_followup_7d=" absent[a]+0
+}
+
+function dimensions(    i) {
+    positions("")
+    print "origin_coverage_rate=" rate(displayed[""]-displayed["origin_unknown_"],displayed[""])
+    print "shared_paths_7d=" (agents<2 ? -1 : shared_count+0)
+    print "graph_enabled_7d=" modes[1]+0
+    print "graph_disabled_7d=" modes[0]+0
+    print "graph_unknown_7d=" modes["unknown"]+0
+    print "version_unknown_7d=" recalls-versions
+    for (i=1; i<=4; i++) positions("origin_" labels[i] "_")
+    for (i=1; i<=max_rank; i++) positions("rank_" i "_")
+    positions("rank_unknown_")
+    for (i=1; i<=names; i++) if (calls[hosts[i]]) caller(hosts[i])
 }
 
 # Each kind of action contributes once per direct parent, never per descendant.
@@ -70,6 +168,12 @@ function record_child(id, parent, action, success) {
 }
 
 BEGIN {
+    names = split("claude pi codex opencode crush gemini cline cursor trae copilot unknown",hosts," ")
+    for (i=1; i<=names; i++) allowed[hosts[i]]=1
+    split("fulltext outgoing incoming unknown",labels," ")
+    directions["f"]="fulltext"
+    directions["o"]="outgoing"
+    directions["i"]="incoming"
     for (i=1; i<=255; i++) {
         h = sprintf("%02x", i)
         charmap[h] = sprintf("%c", i)
@@ -85,8 +189,8 @@ BEGIN {
     if (event == "event=read" || event == "event=cite") {
         if ($5 ~ /^path=/ && $6 ~ /^title=/ && id in origin && $1 >= origin[id] &&
             (id SUBSEP substr($5,6)) in candidate) {
-            if (event == "event=read") seen_read[id] = 1
-            else seen_cite[id] = 1
+            if (event == "event=read") seen_read[id] = read_path[id,substr($5,6)] = 1
+            else seen_cite[id] = cite_path[id,substr($5,6)] = 1
         }
         next
     }
@@ -103,13 +207,21 @@ BEGIN {
     }
 
     hits = field("hits")
-    if (hits !~ /^[0-9]+$/) { invalid++; next }
     pos = ($3 == "trace_v=1" ? 6 : 3)
+    context(pos)
+    calls[agent]++
+    modes[graph]++
+    recalls++
+    if (id != "") { host[id] = agent; sources[id] = codes }
+    if (hits !~ /^[0-9]+$/) { invalid++; next }
     k = query_key(pos)
     if (hits+0 > 0) {
+        returned[agent]++
+        show_positions(codes,hits+0)
         if (k != "") successes[k]++
         if (id != "" && attempts[id] == 1) remember_hits(id, $5)
     } else {
+        zeros[agent]++
         misses++
         if (k == "") unkeyed++
         else freq[k]++
@@ -127,6 +239,11 @@ END {
     for (id in origin) {
         if (attempts[id] != 1) continue
         tracked++
+        a = host[id]
+        good[a]++
+        read_calls[a] += seen_read[id]
+        cite_calls[a] += seen_cite[id]
+        link_positions(id,a)
         reads += seen_read[id]
         cites += seen_cite[id]
     }
@@ -144,9 +261,11 @@ END {
     for (id in miss_time) {
         if (attempts[id] != 1) continue
         tracked_misses++
-        if (id in recovered) rescued++
-        else if (id in followed) unresolved++
-        else unseen++
+        a = host[id]
+        parents[a]++
+        if (id in recovered) { rescued++; wins[a]++ }
+        else if (id in followed) { unresolved++; failures[a]++ }
+        else { unseen++; absent[a]++ }
     }
     for (k in freq) {
         keys++
@@ -162,6 +281,7 @@ END {
         print ""
     }
     if (details) exit
+    dimensions()
     print "tracked_hits_7d=" tracked+0
     print "untracked_hits_7d=" total-tracked
     print "tracked_read_hits_7d=" reads+0

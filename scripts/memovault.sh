@@ -276,7 +276,7 @@ Retrieve:
   snip search "<query>" [--tag t] [--limit N]
   snip get "<desc>" [--set name=value]
   snip rm "<desc>" --yes
-  recall [--json] <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
+  recall [--json] <query> [--agent NAME] [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
                                 flags may precede <query>
   cite <ref> [--trace T.A]      record use, optionally tied to a recall
   Trace IDs use a fresh task T and an attempt A (ASCII letters, digits, _ or -).

@@ -242,6 +242,24 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
+### Candidate exposure
+
+On a supporting helper, add `--agent codex` to recall only if Codex
+actually initiated it. Other supported names are `claude`, `pi`, `opencode`,
+`crush`, `gemini`, `cline`, `cursor`, `trae` and `copilot`. Omit it for an
+unknown caller. The name is self-reported. Keep using the original trace
+and path for later actions.
+
+`exposures_7d` counts displayed positions E. Of these, `tracked_exposures_7d`
+(E_t) can be linked to a unique attempt and path. Read and cite rates use
+E_t. Reading the same result twice counts once, citing two different
+results counts twice. Check `origin_coverage_rate` before comparing
+`origin_fulltext_`, `origin_outgoing_` and `origin_incoming_` groups or
+one-based `rank_1_`, `rank_2_` and later positions. Include unknowns in
+totals. Caller groups (`agent_codex_` etc.) count recalls. A shared path
+indicates citations by multiple declared callers. Neither a shared path
+nor a graph citation measures causal improvement or verified identity.
+
 ### Miss diagnostics (v0.11.0, #4)
 
 Run `"$MM" misses --limit 5` locally for a sensitive, read-only ranking

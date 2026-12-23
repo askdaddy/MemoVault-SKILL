@@ -542,14 +542,23 @@ mmfs_query_tokens() {
 # ranked by how many tokens hit, then existing RRF + heat/kind.
 # Flags may appear before or after the query. Unknown --* is an error so
 # `recall --limit 5 tokens` cannot log q=--limit.
-# Flags: --limit N --no-graph --include-superseded --trace T.A --after-miss T.B
+# Flags: --limit N --no-graph --include-superseded --trace T.A --after-miss T.B --agent NAME
 # Lines: path=... title=... kind=... heat=... snippet=...
 mmfs_recall() { mmfs_recall_ranked 0 "$@"; }
 
 mmfs_log_recall() {
-  local trace="$1" ranked="$2" path paths=""
+  local trace="$1" ranked="$2" path paths="" version origins="-"
   shift 2
-  set -- "qv=1" "key=$qkey" "parent=${parent:--}" "$@"
+  version="$(mm_version 2>/dev/null)" || version=unknown
+  # Only graph-exclusive paths enter list B. Join its direction column
+  # after truncation so neither sort keys nor displayed fields change.
+  if [ -n "$ranked" ]; then
+    origins="$(awk -F '\t' '
+      FILENAME != "-" { if ($NF ~ /^[oi]$/) direction[$1]=$NF; next }
+      NF { printf "%s", ($5 in direction ? direction[$5] : "f") }
+    ' "$tmpb" - <<< "$ranked")" || origins="-"
+  fi
+  set -- "qv=1" "key=$qkey" "parent=${parent:--}" "obs=1:$agent:$version:$use_graph:$origins" "$@"
   if [ -n "$trace" ]; then
     while IFS=$'\t' read -r _ _ _ _ path _; do
       [ -n "$path" ] || continue
@@ -564,7 +573,7 @@ mmfs_log_recall() {
 mmfs_recall_ranked() {
   local eval_output="$1"
   shift
-  local q="" limit=5 use_graph=1 include_superseded=0 trace="" parent="" qkey=""
+  local q="" limit=5 use_graph=1 include_superseded=0 trace="" parent="" qkey="" agent=unknown
   while [ $# -gt 0 ]; do
     case "$1" in
       --limit)
@@ -573,6 +582,15 @@ mmfs_recall_ranked() {
         shift 2
         ;;
       --trace|--after-miss) mm_set_id "$1" "${2:-}"; shift 2 ;;
+      --agent)
+        [ "$agent" = unknown ] || mm_die "recall: duplicate --agent"
+        # Keep in sync with mm_target_list in install/targets.sh.
+        case "${2:-}" in
+          claude|pi|codex|opencode|crush|gemini|cline|cursor|trae|copilot) agent="$2" ;;
+          *) mm_die "recall: --agent requires a supported caller" ;;
+        esac
+        shift 2
+        ;;
       --no-graph) use_graph=0; shift ;;
       --include-superseded) include_superseded=1; shift ;;
       --*) mm_die "recall: unknown flag $1" ;;
@@ -587,7 +605,7 @@ mmfs_recall_ranked() {
     esac
   done
   mm_check_origin recall
-  [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]"
+  [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A] [--agent NAME]"
   [ "$eval_output" = 1 ] || mmfs_ensure_vault
   [ "$use_graph" = 0 ] || mm_rel_prepare
   [ -d "$MM_VAULT/brain" ] || return 0
@@ -716,7 +734,7 @@ mmfs_recall_ranked() {
         hs="$(mmfs_heat_score "$heat")"
         ks="$(mmfs_kind_score "$kind")"
         snippet="graph-neighbor of $seed_title"
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\to\n' \
           "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
       done <<EOF
 $(mm_rel_project out "$seed_path")
@@ -746,7 +764,7 @@ EOF
         hs="$(mmfs_heat_score "$heat")"
         ks="$(mmfs_kind_score "$kind")"
         snippet="graph-backlink to $seed_title"
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\ti\n' \
           "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
       done <<EOF
 $(mm_rel_project in "$seed_path")

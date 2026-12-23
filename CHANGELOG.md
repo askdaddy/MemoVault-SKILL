@@ -39,6 +39,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 - Report miss coverage and count each tracked miss once as recovered,
   followed without recovery or without an observed follow-up.
 
+### Fixed
+
+- Resolve original titles literally across reads, writes and citations.
+  Keep numeric names distinct and enforce recall filters on CRLF notes.
+
 ## [0.11.1] - 2026-12-21
 
 ### Changed

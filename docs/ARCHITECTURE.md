@@ -344,7 +344,11 @@ See [local diagnostics](INSTALL.md#local-diagnostics).
 `daily/` on each invocation. It opens only inventory entries. Links can
 refer to a note by vault-relative Wiki path or by unique stem or title
 (equal priority), then inline `aliases: [a, b]`. Never fall back from a
-failed explicit path or pick the first duplicate. Markdown destinations
+failed explicit path or pick the first duplicate. Creation can sanitize a
+filename. Lookups retain original punctuation. Cached comparisons force
+literal strings so `1` and `001` remain distinct. Property reads strip a
+terminal CR before filtering full-text hits and both graph directions.
+Raw note reads preserve every byte. Markdown destinations
 are relative to the source directory and require `.md`. Only note content
 can traverse parents within the vault. Resolve symlinks before the next
 component. Decode percent escapes once and reject ambiguous encodings,

@@ -44,3 +44,58 @@ edge_suite() {
 edges_complete=no
 edge_suite
 assert_eq yes "$edges_complete" "edge suite complete"
+
+numeric_suite() {
+  local E2E_VAULT dir order n src
+  for order in '1 001' '001 1'; do
+    E2E_VAULT="$E2E_ROOT/numeric-${order%% *}"
+    dir="$E2E_VAULT/brain/x"
+    mkdir -p "$dir"
+    for n in $order; do
+      src=Num; [ "$n" = 001 ] && src=Padded
+      printf '[[%s]]\n' "$n" > "$dir/$src.md"
+      printf 'target %s\n' "$n" > "$dir/$n.md"
+    done
+    for n in $order; do
+      src=Num; [ "$n" = 001 ] && src=Padded
+      assert_eq "target $n" "$(e2e_mm read "$n")" "numeric name $n"
+      assert_eq "brain/x/$src.md" "$(e2e_mm backlinks "$n")" "numeric catalog $n"
+      assert_eq "brain/x/$src.md" "$(e2e_mm backlinks "brain/x/$n.md")" "numeric path $n"
+    done
+  done
+}
+numeric_suite
+
+filter_suite() {
+  local E2E_VAULT dir eol fmt type prop out before
+  for eol in LF CRLF; do
+    E2E_VAULT="$E2E_ROOT/filter-$eol"
+    dir="$E2E_VAULT/brain/x"
+    mkdir -p "$dir"
+    fmt='%s\n'; [ "$eol" = CRLF ] && fmt='%s\r\n'
+    printf "$fmt" --- 'kind: atom' 'heat: growing' 'title: Seed' --- \
+      'FilterToken [[out-raw]] [[out-snippet]] [[out-superseded]]' > "$dir/Seed.md"
+    for type in raw snippet superseded; do
+      prop="kind: $type"; [ "$type" = superseded ] && prop="status: $type"
+      printf "$fmt" --- "$prop" --- FilterToken > "$dir/full-$type.md"
+      printf "$fmt" --- "${prop%%:*}: \"$type\"" --- Hidden > "$dir/out-$type.md"
+      printf "$fmt" --- "${prop%%:*}: '$type'" --- '[[Seed]]' > "$dir/in-$type.md"
+    done
+    before="$(cksum "$dir"/*.md)"
+    e2e_mm read Seed > "$E2E_ROOT/filter-read"
+    cmp "$dir/Seed.md" "$E2E_ROOT/filter-read" || e2e_fail "$eol read changed bytes"
+    out="$(e2e_mm recall FilterToken --limit 20)"
+    assert_eq 1 "$(printf '%s\n' "$out" | grep -c '^path=')" "$eol full, outgoing and incoming filters"
+    assert_contains "$out" 'path=brain/x/Seed.md title=Seed kind=atom heat=growing ' "$eol properties"
+    assert_contains "$(e2e_mm recall --json FilterToken)" '"title":"Seed","kind":"atom","heat":"growing"' "$eol JSON properties"
+    assert_eq brain/x/Seed.md "$(e2e_mm search FilterToken | cut -d: -f1)" "$eol search defaults"
+    for type in raw snippet superseded; do
+      assert_eq "brain/x/Seed.md brain/x/full-$type.md" \
+        "$(e2e_mm search FilterToken "--include-$type" | cut -d: -f1 | LC_ALL=C sort | paste -sd ' ' -)" "$eol opt in $type only"
+    done
+    assert_eq 'path=brain/x/Seed.md path=brain/x/full-superseded.md path=brain/x/in-superseded.md path=brain/x/out-superseded.md' \
+      "$(e2e_mm recall FilterToken --include-superseded | cut -d' ' -f1 | LC_ALL=C sort | paste -sd ' ' -)" "$eol recall override"
+    assert_eq "$before" "$(cksum "$dir"/*.md)" "$eol filtering leaves notes intact"
+  done
+}
+filter_suite

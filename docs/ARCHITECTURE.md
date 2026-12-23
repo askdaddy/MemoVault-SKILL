@@ -490,3 +490,24 @@ points. A missing denominator, insufficient callers, absent previous evidence
 or incompatible source coverage can suppress a value. Text says unavailable,
 JSON uses null and `_reason` identifies the gap. This calculation never uses
 or changes the 12 historical snapshot deltas.
+
+## Access identity and recall field boundaries
+
+The access reducer joins a resolved read and citation by the hex bytes of
+their vault-relative path. This encoding is reversible. Untraced access
+carries no trace ID. An unresolved citation still adds one event, with
+`path=-`. Suggestions only open paths from the checked inventory. Old
+title-only rows keep their original grouping. Join them to path evidence
+only when one identity fits and the catalog does not contradict it.
+Do not infer continuity across renames.
+
+The query key retains the existing ordered token bytes. Display fields
+replace whitespace with underscores. Versioned rows have fixed key and
+parent slots, optional dimensions and a terminal token count, hit count
+and top list. The same reader supplies both health windows, misses and
+observation. A query containing a newline followed by `hits=1` cannot
+turn an empty result into a recovery. Legacy rows may omit the token
+count and list. Keep events with missing, ambiguous or invalid counts in
+the call denominator and report them in `miss_invalid_hits_7d` without
+crediting a miss, hit, exposure or recovery. Bad optional dimensions
+leave independent path evidence usable.

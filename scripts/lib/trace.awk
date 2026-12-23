@@ -13,6 +13,42 @@ function field(name,    value) {
     return value
 }
 
+# q and top are free text on older writers. Versioned rows have an
+# ordered suffix. A field-shaped word in the query cannot supply hits.
+function recall_fields(    pos,i,j,h,t,n) {
+    hits=tokens="invalid"; query=""
+    pos=($3=="trace_v=1" ? 6 : 3)
+    if ($pos ~ /^qv=/) {
+        i=pos+3
+        if ($pos!="qv=1" || $(pos+1)!~/^key=/ || $(pos+2)!~/^parent=/) return
+        if ($i ~ /^obs=/) i++
+        if ($i !~ /^q=/ || NF<i+3 || $(NF-2)!~/^token_n=[0-9]+$/ ||
+            $(NF-1)!~/^hits=/ || $NF!~/^top=/) return
+        query=substr($i,3)
+        for (j=i+1;j<NF-2;j++) {
+            if ($j ~ /^token_n=/ && $(j+1) ~ /^hits=/ && $(j+2) ~ /^top=/) return
+            query=query "_" $j
+        }
+        h=substr($(NF-1),6)
+        t=substr($(NF-2),9)
+    } else {
+        # Legacy writers also used hits before token_n and omitted top.
+        for (i=pos;i<=NF;i++) {
+            if ($i ~ /^hits=/) { n++; h=substr($i,6) }
+            if ($i ~ /^token_n=/) t=substr($i,9)
+        }
+        if (n!=1) return
+        query=field("q")
+    }
+    if (t ~ /^[0-9]+$/ && length(t)<=15) tokens=t
+    if (h ~ /^[0-9]+$/ && length(h)<=15) {
+        sub(/^0+/,"",h)
+        hits=(length(h) ? h : "0")
+    }
+}
+
+fields_only { recall_fields(); print hits "\t" tokens "\t" query; next }
+
 # Group the actual token sequence and the lossy historical q independently.
 function query_key(pos,    hex,q,i) {
     if ($pos ~ /^qv=/) {
@@ -41,7 +77,7 @@ function display(k,    i,j,c,s) {
 }
 
 function remember_hits(id, value,    n,p,i,key) {
-    if (value !~ /^paths=/ || field("q") == "" || field("token_n") !~ /^[0-9]+$/ ||
+    if (value !~ /^paths=/ || query == "" || tokens !~ /^[0-9]+$/ ||
         $NF !~ /^top=/) return
     n = split(substr(value,7), p, ",")
     if (n != hits+0) return
@@ -174,7 +210,7 @@ BEGIN {
     directions["f"]="fulltext"
     directions["o"]="outgoing"
     directions["i"]="incoming"
-    for (i=1; i<=255; i++) {
+    if (!fields_only) for (i=1; i<=255; i++) {
         h = sprintf("%02x", i)
         charmap[h] = sprintf("%c", i)
         byte[charmap[h]] = h
@@ -206,7 +242,7 @@ BEGIN {
         next
     }
 
-    hits = field("hits")
+    recall_fields()
     pos = ($3 == "trace_v=1" ? 6 : 3)
     context(pos)
     calls[agent]++
@@ -235,6 +271,7 @@ BEGIN {
 }
 
 END {
+    if (fields_only) exit
     # A late collision invalidates all evidence involving that attempt.
     for (id in origin) {
         if (attempts[id] != 1) continue

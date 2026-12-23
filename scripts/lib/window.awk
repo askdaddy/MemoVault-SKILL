@@ -18,10 +18,8 @@ NF==0 { next }
     if (stamp<=start || stamp>finish) next
     events[$2]++
     if ($2=="event=recall") {
-        amount=field("hits")
-        # A value beyond exact integer range cannot describe a result list.
-        if (amount ~ /^[0-9]+$/ && length(amount)>15) sub(/ hits=[0-9]+/," hits=invalid")
-        else if (amount ~ /^[0-9]+$/ && amount+0>0) total++
+        recall_fields()
+        if (hits+0>0) total++
     }
 }
 END {

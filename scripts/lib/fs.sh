@@ -637,7 +637,7 @@ mmfs_recall_ranked() {
   local title kind heat updated hs ks
   local q_tok rank_a=0 token_n=0 tok tok_hits
   local tmpa tmpb tmpm tok_file union_file scored_file neighbors
-  q_tok="$(printf '%s' "$q" | tr ' ' '_')"
+  q_tok="$(printf '%s' "$q" | tr ' \t\r\n' '_')"
   tmpa="$(mktemp)"
   tmpb="$(mktemp)"
   tmpm="$(mktemp)"
@@ -838,7 +838,7 @@ mmfs_recall_ranked() {
   fi
   hits="$(printf '%s\n' "$ranked" | grep -c . || true)"
   titles="$(printf '%s\n' "$ranked" | awk -F'	' '{ printf "%s%s", (NR>1?",":""), $6 }')"
-  top_tok="$(printf '%s' "$titles" | tr ' ' '_')"
+  top_tok="$(printf '%s' "$titles" | tr ' \t\r\n' '_')"
   mmfs_log_recall "$trace" "$ranked" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
   printf '%s\n' "$ranked" | while IFS='	' read -r _sc _hs _ks _upd fpath title kind heat snippet; do
     [ -n "$fpath" ] || continue

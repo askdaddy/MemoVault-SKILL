@@ -285,3 +285,13 @@ Keep historical reports and the rolling 168-hour window unchanged.
 先看命中与未命中追踪覆盖，再看转化与直接找回。证据不足时先核对宿主接入，
 不因缺测推断未采用。轮转后的记录只能代表可见范围。获准接入后再用两个完整自然窗口
 讨论调整。合成评测和性能测试另列，不并入真实使用数据，不自动采集或上报。
+
+### Comparing access and recovery counts across readers
+
+Record the reader revision and the mix of ledger generations. Earlier
+readers could leave a read uncited after citation by path, or mistake
+query text for a hit. Replaying the same ledger may change uncited reads,
+skill reuse or recovery rates. Separate those corrections from behavior
+changes. Report event totals, displayed candidates and converted calls
+separately. Include invalid-hit counts and missing dimensions, never raw
+queries or reversible path keys. Preserve earlier snapshots and archives.

@@ -49,6 +49,9 @@ mm_validate_release_tree() {
   for file in install/install.sh install/lib/resolve.sh scripts/lib/fs.sh scripts/lib/obs.sh; do
     [ -s "$tree/$file" ] || return 1
   done
+  if grep -Fq 'lib/access.awk' "$tree/scripts/lib/obs.sh"; then
+    [ -s "$tree/scripts/lib/access.awk" ] || return 1
+  fi
   for file in "$tree"/scripts/memovault.sh "$tree"/scripts/lib/*.sh \
               "$tree"/install/install.sh "$tree"/install/lib/*.sh; do
     bash -n "$file" || return 1

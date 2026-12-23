@@ -19,6 +19,7 @@ mm_obs_log() {
   while [ $# -gt 0 ]; do
     # Free text cannot start a second ledger event.
     field="${1//$'\n'/ }"
+    field="${field//$'\t'/ }"
     line="$line ${field//$'\r'/ }"
     shift
   done
@@ -40,7 +41,7 @@ mm_obs_action() {
 mm_obs_maybe_log_search() {
   local q="$1" hits="${2:-0}" q_tok
   [ "${MM_SEARCH_OBS:-0}" = 1 ] || return 0
-  q_tok="$(printf '%s' "$q" | tr ' ' '_')"
+  q_tok="$(printf '%s' "$q" | tr ' \t\r\n' '_')"
   mm_obs_action search "${3:-}" "${4:-}" "q=$q_tok" "hits=$hits"
 }
 
@@ -53,26 +54,28 @@ mm_obs_access() {
   # Both callers pass the unique physical file returned by mmfs_locate.
   # Rechecking the spelling would discard valid title and alias evidence.
   local event="$1" file="$2" title="$3" kind="$4" trace="$5" path=""
-  if [ -n "$trace" ] && [ -f "$file" ] && [[ "$file" == "$MM_VAULT"/brain/* ]]; then
-    path="${file#"$MM_VAULT"/}"
+  if [ -f "$file" ] && [[ "$file" == "$MM_VAULT"/* ]]; then
+    path="$(printf '%s' "${file#"$MM_VAULT"/}" | mm_obs_hex)"
   fi
-  if [ -n "$path" ]; then
-    mm_obs_log "event=$event" "trace_v=1" "trace=$trace" "path=$(printf '%s' "$path" | mm_obs_hex)" "title=$title" "kind=$kind"
+  if [ -n "$trace" ] && [ -n "$path" ] && [[ "$file" == "$MM_VAULT"/brain/* ]]; then
+    mm_obs_log "event=$event" "trace_v=1" "trace=$trace" "path=$path" "title=$title" "kind=$kind"
   else
-    mm_obs_log "event=$event" "title=$title" "kind=$kind"
+    mm_obs_log "event=$event" "path=${path:--}" "title=$title" "kind=$kind"
   fi
 }
 
 mm_obs_cite() {
-  local title="${1:-}" file kind="-"
+  local title="${1:-}" file kind="-" canonical
   [ -n "$title" ] || mm_die "usage: cite <title>"
   file="$(mmfs_locate "$title" 2>/dev/null || true)"
   if [ -n "$file" ] && [ -f "$file" ]; then
+    canonical="$(mmfs_get_prop "$file" title)"
+    title="${canonical:-$(basename "$file" .md)}"
     kind="$(mmfs_get_prop "$file" kind)"
     [ -n "$kind" ] || kind="-"
   fi
   mm_obs_access cite "$file" "$title" "$kind" "${2:-}"
-  printf 'cited=%s\n' "$title"
+  printf 'cited=%s\n' "$1"
 }
 
 mm_obs_feedback() {
@@ -86,68 +89,26 @@ mm_obs_feedback() {
   printf 'feedback=%s score=%s\n' "$title" "$score"
 }
 
+# Reuse health's already filtered trace input or apply the suggestion window.
+mm_obs_counts() {
+  LC_ALL=C awk -v since="${2:-}" -f "$MM_ROOT/lib/access.awk" \
+    "$MM_REL_DIR/files" "$MM_REL_DIR/names" "$1"
+}
+
 # Suggest promote/dedupe based on ledger + light vault scan. No mutations.
 mm_obs_suggest() {
   mmfs_ensure_vault
-  local since p line ev ts_day title score
-  local cites_file reads_file fb_file
-  since="$(mm_obs_days_ago 30)"
+  local p title counts="" rel cite_n read_n fb_net heat file bl
   p="$(mm_obs_ledger_path)"
-  cites_file="$(mktemp)"
-  reads_file="$(mktemp)"
-  fb_file="$(mktemp)"
   if [ -f "$p" ]; then
-    while IFS= read -r line || [ -n "$line" ]; do
-      [ -n "$line" ] || continue
-      ts_day="$(mm_obs_field "$line" ts | cut -c1-10)"
-      [ -n "$ts_day" ] || continue
-      [ "$ts_day" \< "$since" ] && continue
-      ev="$(mm_obs_field "$line" event)"
-      title="$(mm_obs_field "$line" title)"
-      [ -n "$title" ] || continue
-      case "$ev" in
-        cite) printf '%s\n' "$title" >> "$cites_file" ;;
-        read) printf '%s\n' "$title" >> "$reads_file" ;;
-        feedback)
-          score="$(mm_obs_field "$line" score)"
-          printf '%s\t%s\n' "$title" "$score" >> "$fb_file"
-          ;;
-      esac
-    done < "$p"
+    counts="$(mm_obs_counts "$p" "$(mm_obs_days_ago 30)")" || return 1
   fi
-
-  # Aggregate counts per title (titles may contain spaces; avoid uniq -c $2)
-  local counts_tmp
-  counts_tmp="$(mktemp)"
-  if [ -s "$cites_file" ]; then
-    sort "$cites_file" | uniq -c | while IFS= read -r line; do
-      line="${line#"${line%%[![:space:]]*}"}"
-      cite_n="${line%% *}"
-      title="${line#* }"
-      [ -n "$title" ] || continue
-      printf '%s\tcite\t%s\n' "$title" "$cite_n"
-    done >> "$counts_tmp"
-  fi
-  if [ -s "$reads_file" ]; then
-    sort "$reads_file" | uniq -c | while IFS= read -r line; do
-      line="${line#"${line%%[![:space:]]*}"}"
-      read_n="${line%% *}"
-      title="${line#* }"
-      [ -n "$title" ] || continue
-      printf '%s\tread\t%s\n' "$title" "$read_n"
-    done >> "$counts_tmp"
-  fi
-
-  local titles_seen="" cite_n read_n fb_net heat file bl
-  while IFS= read -r title; do
-    [ -n "$title" ] || continue
-    case "$titles_seen" in *"|$title|"*) continue ;; esac
-    titles_seen="${titles_seen}|$title|"
-    cite_n="$(awk -F'	' -v t="$title" '$1==t && $2=="cite" {s+=$3} END{print s+0}' "$counts_tmp")"
-    read_n="$(awk -F'	' -v t="$title" '$1==t && $2=="read" {s+=$3} END{print s+0}' "$counts_tmp")"
-    fb_net="$(awk -F'	' -v t="$title" '$1==t { if ($2=="+1") s+=1; else if ($2=="-1") s-=1 } END{print s+0}' "$fb_file")"
-    file="$(mmfs_locate "$title" 2>/dev/null || true)"
-    [ -n "$file" ] && [ -f "$file" ] || continue
+  while IFS=$'\t' read -r rel cite_n read_n fb_net; do
+    [ -n "$rel" ] || continue
+    file="$(mm_path_resolve "$MM_VAULT/$rel")" || return 1
+    [ -f "$file" ] || continue
+    title="$(mmfs_get_prop "$file" title)"
+    [ -n "$title" ] || title="$(basename "$file" .md)"
     heat="$(mmfs_get_prop "$file" heat)"
     [ -n "$heat" ] || heat="seedling"
     [ "$heat" = evergreen ] && continue
@@ -157,7 +118,7 @@ mm_obs_suggest() {
         "$title" "$cite_n" "$read_n" "$fb_net" "${bl:-0}"
     fi
   done <<EOF
-$(cut -f1 "$counts_tmp" 2>/dev/null; cut -f1 "$fb_file" 2>/dev/null)
+$counts
 EOF
 
   # Title-normalization collisions
@@ -183,7 +144,7 @@ EOF
       }
     ' "$norm_tmp"
   fi
-  rm -f "$cites_file" "$reads_file" "$fb_file" "$counts_tmp" "$norm_tmp"
+  rm -f "$norm_tmp"
 }
 
 mm_obs_rotate() {
@@ -467,8 +428,8 @@ EOF
   local p line ev hits title_n titles_seen="" dup_titles=""
   local ledger_status=missing invalid_ts=0 future_ts=0
   local trace_tmp=/dev/null
-  local miss_tmp="" cap_tmp="" cite_tmp="" read_tmp="" skill_tmp=""
-  local in_cur ev_title found rt ct snap last_snap snap_tmp snap_n window_snap
+  local miss_tmp="" cap_tmp="" access_counts
+  local in_cur snap last_snap snap_tmp snap_n window_snap
   local hr_s n1_s n4_s ur_s
   p="$(mm_obs_ledger_path)"
   if [ -e "$p" ]; then
@@ -481,11 +442,8 @@ EOF
   fi
   if [ "$ledger_status" = readable ]; then
     trace_tmp="$(mktemp)" || return 1
-    skill_tmp="$(mktemp)"
     miss_tmp="$(mktemp)"
     cap_tmp="$(mktemp)"
-    cite_tmp="$(mktemp)"
-    read_tmp="$(mktemp)"
     while IFS= read -r line || [ -n "$line" ]; do
       [ -n "$line" ] || continue
       ts_full="$(mm_obs_field "$line" ts)"
@@ -506,16 +464,12 @@ EOF
           recall|read|cite|search|capture) printf '%s\n' "$line" >> "$trace_tmp" ;;
         esac
       fi
-      if [ "$in_cur" = 1 ] && { [ "$ev" = read ] || [ "$ev" = cite ]; }; then
-        if [ "$(mm_obs_field "$line" kind)" = skill ]; then
-          ev_title="$(mm_obs_field "$line" title)"
-          [ -z "$ev_title" ] || printf '%s\n' "$ev_title" >> "$skill_tmp"
-        fi
-      fi
       case "$ev" in
         recall)
-          hits="$(mm_obs_field "$line" hits)"
-          token_n="$(mm_obs_field "$line" token_n)"
+          # Use the same structural parser as misses and both observe windows.
+          local parsed query
+          parsed="$(LC_ALL=C awk -v fields_only=1 -f "$MM_ROOT/lib/trace.awk" <<< "$line")" || return 1
+          IFS=$'\t' read -r hits token_n query <<< "$parsed"
           if [ "$in_cur" = 1 ]; then
             recall_7d=$((recall_7d + 1))
             [ "${hits:-0}" -gt 0 ] 2>/dev/null && recall_hits_7d=$((recall_hits_7d + 1))
@@ -532,8 +486,8 @@ EOF
             else
               recall_nunk_7d=$((recall_nunk_7d + 1))
             fi
-            if [ "${hits:-0}" -eq 0 ] 2>/dev/null; then
-              printf '%s\t%s\t%s\n' "$ts_ep" "$ts_full" "$(mm_obs_field "$line" q)" >> "$miss_tmp"
+            if [ "$hits" = 0 ]; then
+              printf '%s\t%s\t%s\n' "$ts_ep" "$ts_full" "$query" >> "$miss_tmp"
             fi
           else
             recall_7d_prev=$((recall_7d_prev + 1))
@@ -571,10 +525,8 @@ EOF
           fi
           ;;
         cite)
-          ev_title="$(mm_obs_field "$line" title)"
           if [ "$in_cur" = 1 ]; then
             cite_7d=$((cite_7d + 1))
-            [ -n "$ev_title" ] && printf '%s\n' "$ev_title" >> "$cite_tmp"
           else
             cite_7d_prev=$((cite_7d_prev + 1))
           fi
@@ -588,8 +540,6 @@ EOF
         read)
           if [ "$in_cur" = 1 ]; then
             read_7d=$((read_7d + 1))
-            ev_title="$(mm_obs_field "$line" title)"
-            [ -n "$ev_title" ] && printf '%s\n' "$ev_title" >> "$read_tmp"
           fi
           ;;
         feedback)
@@ -619,31 +569,8 @@ EOF
     fi
     rm -f "$miss_tmp" "$cap_tmp"
 
-    read_uncited_7d=0
-    if [ -s "$read_tmp" ]; then
-      while IFS= read -r rt || [ -n "$rt" ]; do
-        [ -n "$rt" ] || continue
-        found=0
-        if [ -s "$cite_tmp" ]; then
-          while IFS= read -r ct || [ -n "$ct" ]; do
-            [ -n "$ct" ] || continue
-            if [ "$rt" = "$ct" ]; then
-              found=1
-              break
-            fi
-          done < "$cite_tmp"
-        fi
-        [ "$found" -eq 0 ] && read_uncited_7d=$((read_uncited_7d + 1))
-      done < "$read_tmp"
-    fi
-    rm -f "$cite_tmp" "$read_tmp"
-
-    # skill_reuse: distinct skill titles with read|cite count >= 2 in window
-    skill_reuse="$(awk '{ c[$0]++ } END {
-      for (title in c) if (c[title] >= 2) n++
-      print n+0
-    }' "$skill_tmp")"
-    rm -f "$skill_tmp"
+    access_counts="$(mm_obs_counts "$trace_tmp")" || return 1
+    IFS=$'\t' read -r read_uncited_7d skill_reuse <<< "$access_counts"
   fi
 
   if [ "$capture_7d" -gt 0 ] && [ "$recall_7d" -eq 0 ]; then

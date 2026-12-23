@@ -529,25 +529,6 @@ mmfs_kind_score() {
   esac
 }
 
-# Print wikilink targets from a note body (one title per line; strip aliases).
-mmfs_wikilink_targets() {
-  local file="$1"
-  [ -f "$file" ] || return 0
-  grep -oE '\[\[[^]]+\]\]' "$file" 2>/dev/null \
-    | sed -E 's/^\[\[//; s/\]\]$//; s/\|.*//' \
-    | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' \
-    | grep -v '^$' || true
-}
-
-# Resolve title to vault-relative path under brain/, or empty.
-mmfs_title_to_relpath() {
-  local title="$1" hit
-  hit="$(mmfs_locate "$title" 2>/dev/null || true)"
-  if [ -n "$hit" ] && [ -f "$hit" ]; then
-    printf '%s\n' "${hit#"$MM_VAULT"/}"
-  fi
-}
-
 # Split a recall query into whitespace tokens (one per line). Empty tokens dropped.
 mmfs_query_tokens() {
   printf '%s\n' "$1" | awk '{
@@ -608,6 +589,7 @@ mmfs_recall_ranked() {
   mm_check_origin recall
   [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A]"
   [ "$eval_output" = 1 ] || mmfs_ensure_vault
+  [ "$use_graph" = 0 ] || mm_rel_prepare
   [ -d "$MM_VAULT/brain" ] || return 0
 
   local abs rel fpath snippet
@@ -708,16 +690,13 @@ mmfs_recall_ranked() {
   # Graph expansion: one-hop neighbors of top min(5,|A|) FTS hits
   if [ "$use_graph" = 1 ]; then
     local topn=0 max_seed=5 nbr_count=0 max_nbr=50
-    local seed_path seed_title nt nrel nabs nfile
+    local seed_path seed_title nrel nabs
     while IFS='	' read -r seed_path _r _hs _ks _u seed_title _k _h _s; do
       [ -n "$seed_path" ] || continue
       topn=$((topn + 1))
       [ "$topn" -gt "$max_seed" ] && break
-      nfile="$MM_VAULT/$seed_path"
       # outgoing
-      while IFS= read -r nt; do
-        [ -n "$nt" ] || continue
-        nrel="$(mmfs_title_to_relpath "$nt")"
+      while IFS= read -r nrel; do
         [ -n "$nrel" ] || continue
         nabs="$MM_VAULT/$nrel"
         mmfs_search_file_ok "$nabs" "" "" "" 0 "$include_superseded" || continue
@@ -740,7 +719,7 @@ mmfs_recall_ranked() {
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
           "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
       done <<EOF
-$(mmfs_wikilink_targets "$nfile")
+$(mm_rel_project out "$seed_path")
 EOF
       # incoming (backlinks)
       while IFS= read -r nrel; do
@@ -770,7 +749,7 @@ EOF
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
           "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
       done <<EOF
-$(mmfs_backlinks "$seed_title" 2>/dev/null || true)
+$(mm_rel_project in "$seed_path")
 EOF
     done < "$tmpa"
   fi
@@ -858,102 +837,23 @@ mmfs_tag() {
     | mmfs_relative_hits
 }
 
-# Backlinks: files referencing [[Title. Approximate (aliases not resolved).
-mmfs_backlinks() {
-  local ref="$1"
-  local file; file="$(mmfs_locate "$ref")" || return 1
-  local title; title="$(mmfs_get_prop "$file" title 2>/dev/null)"
-  [ -n "$title" ] || title="$(mmfs_sanitize_title "$ref")"
-  local key="[[$title"
-  if command -v rg >/dev/null 2>&1; then
-    rg -l -F "$key" "$MM_VAULT" 2>/dev/null
-  else
-    grep -rl -F "$key" "$MM_VAULT" 2>/dev/null
-  fi | mmfs_relative_hits "$file"
+mmfs_note_edges() {
+  local file
+  file="$(mmfs_locate "$2")" && [ -f "$file" ] || mm_die "note not found: $2"
+  mm_rel_project "$1" "${file#"$MM_VAULT"/}"
 }
 
-# Outgoing wikilinks from a note.
-mmfs_links() {
-  local ref="$1"
-  local file; file="$(mmfs_locate "$ref")"
-  [ -n "$file" ] || mm_die "note not found: $ref"
-  grep -oE '\[\[[^]]+\]\]' "$file" 2>/dev/null \
-    | sed -E 's/^\[\[//; s/\]\]$//; s/\|.*$//' \
-    | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' \
-    | sort -u
-}
-
-# Emit graph edges: "LINK<TAB>src_rel<TAB>target_text"
-# Scans brain/ and daily/ so distill pointers from daily notes count.
-mmfs_graph() {
-  local f
-  {
-    [ -d "$MM_VAULT/brain" ] && find "$MM_VAULT/brain" -type f -name '*.md' 2>/dev/null
-    [ -d "$MM_VAULT/daily" ] && find "$MM_VAULT/daily" -type f -name '*.md' 2>/dev/null
-  } | while read -r f; do
-    [ -n "$f" ] || continue
-    local rel="${f#"$MM_VAULT"/}"
-    awk -v src="$rel" '
-      {
-        s = $0
-        while (match(s, /\[\[[^]]+\]\]/)) {
-          tgt = substr(s, RSTART+2, RLENGTH-4)
-          sub(/\|.*/, "", tgt)
-          gsub(/^[ \t]+|[ \t]+$/, "", tgt)
-          printf "LINK\t%s\t%s\n", src, tgt
-          s = substr(s, RSTART+RLENGTH)
-        }
-      }
-    ' "$f"
-  done
-}
+mmfs_backlinks() { mmfs_note_edges in "$1"; }
+mmfs_links() { mmfs_note_edges links "$1"; }
 
 mmfs_orphans() {
-  local tmp; tmp="$(mktemp)"
-  mmfs_graph > "$tmp" 2>/dev/null
-  local f stem rel
-  find "$MM_VAULT/brain" -type f -name '*.md' 2>/dev/null | while read -r f; do
-    stem="$(basename "$f" .md)"
-    rel="${f#"$MM_VAULT"/}"
-    if awk -F'\t' -v t="$stem" '$3 == t { f = 1 } END { exit !f }' "$tmp"; then
-      :
-    else
-      printf '%s\n' "$rel"
-    fi
-  done
-  rm -f "$tmp"
+  LC_ALL=C awk -F '\t' '
+    FILENAME==ARGV[1] {if ($9=="resolved" && $2!=$10) linked[$10]=1; next}
+    NF==1 && $1 ~ /^brain\// && !($1 in linked) {print $1}
+  ' "$MM_REL_DIR/rows" "$MM_REL_DIR/files"
 }
 
-# Return 0 if target text resolves to an existing vault note (brain, daily, or path).
-mmfs_target_exists() {
-  local target="$1"
-  [ -n "$target" ] || return 1
-  if find "$MM_VAULT/brain" -type f -name "$target.md" 2>/dev/null | grep -q .; then
-    return 0
-  fi
-  mm_path_syntax "$target" || return 1
-  mm_path_resolve "$MM_VAULT/$target" >/dev/null || return 1
-  mm_path_resolve "$MM_VAULT/$target.md" >/dev/null || return 1
-  if [ -f "$MM_VAULT/daily/$target.md" ]; then
-    return 0
-  fi
-  if [ -f "$MM_VAULT/$target" ] || [ -f "$MM_VAULT/$target.md" ]; then
-    return 0
-  fi
-  return 1
-}
-
-mmfs_unresolved() {
-  local tmp; tmp="$(mktemp)"
-  mmfs_graph > "$tmp" 2>/dev/null
-  cut -f3 "$tmp" 2>/dev/null | sort -u | while read -r target; do
-    [ -n "$target" ] || continue
-    if ! mmfs_target_exists "$target"; then
-      printf '%s\n' "$target"
-    fi
-  done
-  rm -f "$tmp"
-}
+mmfs_unresolved() { mm_rel_project missing; }
 
 mmfs_move() {
   local ref="$1" to="$2" file dest parent

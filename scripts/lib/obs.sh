@@ -161,12 +161,7 @@ mm_obs_suggest() {
     heat="$(mmfs_get_prop "$file" heat)"
     [ -n "$heat" ] || heat="seedling"
     [ "$heat" = evergreen ] && continue
-    bl=0
-    if command -v rg >/dev/null 2>&1; then
-      bl="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxcv -- "$file" || true)"
-    else
-      bl="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxcv -- "$file" || true)"
-    fi
+    bl="$(mm_rel_project count "${file#"$MM_VAULT"/}")" || mm_die "cannot count backlinks"
     if [ $((cite_n + read_n)) -ge 3 ] || [ "$fb_net" -ge 2 ] || [ "${bl:-0}" -ge 2 ]; then
       printf 'suggest=promote title=%s cites_30d=%s reads_30d=%s feedback_net=%s backlinks=%s\n' \
         "$title" "$cite_n" "$read_n" "$fb_net" "${bl:-0}"
@@ -330,6 +325,13 @@ mm_obs_delta() {
     result=$((current - old))
   fi
   printf 'delta_%s=%s\n' "$key" "$result"
+  if [ "$key" = orphan_pct ] && [ "$result" != - ]; then
+    case " $line " in
+      *" orphan_mode="*" orphan_mode="*) ;;
+      *" orphan_mode=relations_v1 "*) return 0 ;;
+    esac
+    printf 'hint=orphan_baseline_changed\n'
+  fi
 }
 
 # Integer percent, or -1 when den is 0.
@@ -450,21 +452,11 @@ EOF
     legacy_daily_count="$(find "$MM_VAULT/daily" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
   fi
 
-  # Orphans: notes with no incoming [[title]] from another note (approximate).
-  if [ "$notes_total" -gt 0 ] && [ -d "$MM_VAULT/brain" ]; then
-    while IFS= read -r f; do
-      [ -f "$f" ] || continue
-      title="$(mmfs_get_prop "$f" title)"
-      [ -n "$title" ] || title="$(basename "$f" .md)"
-      if command -v rg >/dev/null 2>&1; then
-        hits="$(rg -l --fixed-strings -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxv -- "$f" || true)"
-      else
-        hits="$(grep -rlF -- "[[$title" "$MM_VAULT/brain" 2>/dev/null | grep -Fxv -- "$f" || true)"
-      fi
-      [ -z "$hits" ] && orphan_count=$((orphan_count + 1))
-    done <<EOF
-$(find "$MM_VAULT/brain" -type f -name '*.md' 2>/dev/null)
-EOF
+  # Only distinct incoming brain sources count toward inventory coverage.
+  if [ "$notes_total" -gt 0 ]; then
+    local covered
+    covered="$(mm_rel_project covered)" || mm_die "cannot count linked notes"
+    orphan_count=$((notes_total - covered))
     orphan_pct=$((orphan_count * 100 / notes_total))
   fi
 
@@ -713,6 +705,7 @@ EOF
   rm -f "$dom_tmp"
   printf 'inbox_raw_count=%s\n' "$inbox_raw_count"
   printf 'legacy_daily_count=%s\n' "$legacy_daily_count"
+  printf 'orphan_mode=relations_v1\n'
   printf 'orphan_count=%s\n' "$orphan_count"
   printf 'orphan_pct=%s\n' "$orphan_pct"
   printf 'provenance_pct=%s\n' "$provenance_pct"
@@ -832,7 +825,7 @@ EOF
     mkdir -p "$(mm_obs_dir)" 2>/dev/null || { mm_log "obs: cannot mkdir $(mm_obs_dir)"; false; }
   } && {
     snap="$(mm_obs_snap_path)"
-    printf 'ts=%s window_mode=rolling_168h notes_total=%s recall_hit_rate=%s recall_7d=%s cite_7d=%s read_7d=%s use_rate=%s orphan_pct=%s kind_other_pct=%s wide_query_7d=%s capture_after_miss_7d=%s skill_reuse=%s moc_count=%s\n' \
+    printf 'ts=%s window_mode=rolling_168h orphan_mode=relations_v1 notes_total=%s recall_hit_rate=%s recall_7d=%s cite_7d=%s read_7d=%s use_rate=%s orphan_pct=%s kind_other_pct=%s wide_query_7d=%s capture_after_miss_7d=%s skill_reuse=%s moc_count=%s\n' \
       "$observed_at" \
       "$notes_total" "$recall_hit_rate" "$recall_7d" "$cite_7d" "$read_7d" "$use_rate" \
       "$orphan_pct" "$kind_other_pct" "$wide_query_7d" "$capture_after_miss_7d" \

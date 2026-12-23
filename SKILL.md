@@ -68,11 +68,9 @@ transitional fields kept so older agent stubs that parse the legacy `mode=...`
 line do not break. They remain in 0.7.x and may be removed in a future minor
 version. There is no `cli` mode, no `obsidian` binary probe, and no GUI launch.
 
-The helper always uses the same shell/filesystem implementation, so behavior is
-identical across hosts. Wikilink graph features (backlinks, links, orphans,
-unresolved) are approximated by scanning `[[wikilinks]]` and frontmatter;
-`rename` rewrites `[[wikilinks]]` across the vault so the graph stays consistent
-without Obsidian.
+The helper uses the same shell/filesystem implementation across hosts.
+Graph commands inspect local Markdown links and Wiki links in the current
+files. They require neither Obsidian nor a persistent index.
 
 ### Update and upgrade
 
@@ -268,8 +266,20 @@ Keep query details out of shared reports.
 "$MM" backlinks "<Title>"              # notes linking TO this note
 "$MM" links "<Title>"                  # notes this note links to
 "$MM" orphans                          # notes with no incoming links
-"$MM" unresolved                       # [[links]] that point nowhere yet
+"$MM" unresolved                       # missing local references
 ```
+
+With `[run](../ops/Runbook.md#part)` in `brain/eng/Task.md`, `links Task`
+prints `brain/ops/Runbook.md#part`. `backlinks Runbook` prints
+`brain/eng/Task.md` once, even if Task also contains `[[Runbook]]`.
+For mixed links the first Wiki spelling wins. `unresolved` prints missing
+targets and diagnoses ambiguous or unsafe references on stderr.
+
+Recall follows eligible notes one hop in either direction unless given
+`--no-graph`. Self-links never remove an orphan. `orphans` counts incoming
+references from brain and daily. Inventory health and promotion suggestions
+count only distinct other brain sources. A first `hint=orphan_baseline_changed`
+means the numeric orphan delta spans different counting rules.
 
 ### Organize / curate
 

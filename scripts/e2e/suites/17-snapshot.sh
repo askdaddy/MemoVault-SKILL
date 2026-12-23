@@ -11,7 +11,9 @@ snapshot_suite() {
     delta_cite_7d=- delta_read_7d=- delta_use_rate=0 delta_orphan_pct=-20 \
     delta_kind_other_pct=0 delta_wide_query_7d=-4 delta_capture_after_miss_7d=- \
     delta_skill_reuse=- delta_moc_count=- window_mode=rolling_168h
+  assert_contains "$output" "hint=orphan_baseline_changed" "orphan method change flagged"
   output="$(e2e_mm stats)"
+  assert_eq 0 "$(printf '%s\n' "$output" | grep -c '^hint=orphan_baseline_changed$')" "orphan comparison restored"
   assert_eq 12 "$(printf '%s\n' "$output" | grep -c '^delta_.*=0$')" "valid next snapshot restores every delta"
   printf '%s\n' 'notes_total=2 window_mode=rolling_168h window_mode=old recall_7d=10' >> "$snap"
   output="$(e2e_mm health)"

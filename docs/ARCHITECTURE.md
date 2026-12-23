@@ -120,9 +120,9 @@ no second runtime column; the table is single-track.
 | `ledger:rotate` | trim ledger.log |
 | `tags` / `tag` / `by-tag` | scan `^tags:` lines |
 | `by-heat` | scan `^heat:` lines, group by tier |
-| `backlinks` | `rg -n "\[\[Title"` across the vault (aliases not fully resolved) |
-| `links` | scan outgoing `[[...]]` in the note |
-| `orphans` / `unresolved` | graph scan of `[[...]]` in `brain/` + `daily/`; `unresolved` treats `daily/YYYY-MM-DD.md` (and vault-relative paths) as resolved |
+| `backlinks` | unique, non-self sources of a resolved target |
+| `links` | outgoing identities with the first Wiki spelling preferred over Markdown |
+| `orphans` / `unresolved` | no outside incoming edge to a brain note / missing targets and classified diagnostics |
 | `move` | `mv` only; basename preserved so wikilinks stay valid |
 | `rename` | `mv` + `lib/rewrite.sh` rewrites `[[wikilinks]]` across the vault and updates the target file's `title:` |
 | `promote` | awk edit frontmatter `heat` and `updated` |
@@ -361,3 +361,20 @@ and inline code. Support single-line links with balanced or escaped
 parentheses, angle-wrapped spaces, percent escapes and optional titles.
 Fragments are preserved without checking whether a heading exists.
 This is a bounded syntax subset, not a Markdown renderer.
+
+## One-command graph view
+
+Build a private temporary catalog and v1 rows once, validate them before
+projection, and remove them on exit. Direct edits are visible to the next
+command. A failed inventory fails the command. Each fixture evaluation
+shares its own view across queries. Full-text-only recall skips the scan.
+Recall expands outgoing and incoming identities for the same top five
+seeds with the existing 50-neighbor cap, eligibility checks and ranking.
+
+In `brain/eng/Task.md` both `[[Runbook]]` and `[run](../ops/Runbook.md)`
+can reach `brain/ops/Runbook.md`. This counts as one other brain source
+in health and suggestions. A daily source is visible in reverse queries
+and can remove an orphan from `orphans`, but never contributes to inventory
+coverage. Orphan snapshots mark `orphan_mode=relations_v1` separately from
+the rolling 168-hour event window. Keep the original arithmetic and warn
+once when comparing a valid orphan percentage across methods.

@@ -25,6 +25,7 @@ mm_eval_run() {
   local MM_VAULT="$fixture" MM_PHYSICAL="" ranked_limit="$limit"
   [ -d "$fixture" ] || mm_die "missing fixture"
   mm_path_start eval
+  [ -n "$graph_flag" ] || mm_rel_prepare
   local cases="$MM_VAULT/cases.tsv"
   [ -f "$cases" ] || mm_die "eval: cases.tsv not found in $fixture"
   [ -d "$fixture/brain" ] || mm_die "eval: brain/ missing in $fixture"

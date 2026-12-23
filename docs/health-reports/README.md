@@ -251,3 +251,15 @@ summary=
 逐项列出 `miss_tracked_7d` 及可确认的重试、搜索、新建、追加来源数，标注覆盖限制。
 每类按直接来源去重，同一来源可有多类行为。零覆盖时写明证据不足。
 `capture_after_miss_7d` 仍按时间或词重叠推断捕获次数，不能与来源数直接相减。
+
+### Comparing orphan counts across methods
+
+Record `orphan_mode` beside `orphan_pct`. With `relations_v1` the denominator
+is all brain notes. A note needs a resolved incoming Wiki or local Markdown
+link from another brain note to count as covered. Repeated links, self-links
+and prefix matches add nothing. For example, `brain/eng/Task.md` linking to
+`../ops/Runbook.md` covers one of two notes, leaving 50% orphaned. Daily
+links affect `orphans` output only. When `hint=orphan_baseline_changed`
+appears, retain `delta_orphan_pct` for compatibility and mark it incomparable
+in the report. Resume comparisons from the next same-method snapshot.
+Keep historical reports and the rolling 168-hour window unchanged.

@@ -75,6 +75,10 @@ mode=="render" {
       if (prefix=="title:") prefix=prefix " "
       rest=substr(line,RLENGTH+1)
       if (rest ~ /^[|>]/) fail("unsupported multiline title")
+      # A trailing YAML comment is outside the editable scalar. Leave the
+      # original untouched unless the hash is inside one quoted value.
+      if (rest ~ /(^|[ \t])#/ && rest !~ /^(\047([^\047]|\047\047)*\047|"([^"\\]|\\.)*")[ \t]*\r?$/)
+        fail("cannot safely rewrite a title with an inline comment")
       match(rest,/[ \t]*\r?$/)
       line=prefix ENVIRON["MV_SCALAR"] substr(rest,RSTART)
     }

@@ -1392,3 +1392,9 @@ Alias resolution also differed from the scorer. The approved evaluation
 keeps raw scores, groups only verified targets and reports conflicts.
 Review includes traversal permissions, reordered cases, both backends,
 three ring sizes and all preceding integration regressions.
+
+The first joint review reproduced a mawk membership test that inserted
+the lookup key before reading it. Test membership before assigning.
+A second byte check exposed a YAML title comment outside the supported
+scalar syntax. Stop before overwriting it and verify the unchanged tree.
+The acceptance thresholds and fixture remain unchanged.

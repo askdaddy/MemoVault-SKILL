@@ -97,6 +97,14 @@ relocate_boundaries() {
   assert_exit_nonzero "refuse unclosed frontmatter" e2e_mm rename B C
   assert_eq 0 "$(diff -r "$E2E_ROOT/prior-brain" "$E2E_VAULT/brain" >/dev/null; echo $?)" "unclosed header preserves tree"
 
+  printf '%s\r\n' --- 'title: B # keep this comment' --- > "$E2E_VAULT/brain/x/B.md"
+  cp -R "$E2E_VAULT/brain" "$E2E_ROOT/comment-tree"
+  assert_exit_nonzero "refuse inline title comments" e2e_mm rename B C
+  assert_eq 0 "$(diff -r "$E2E_ROOT/comment-tree" "$E2E_VAULT/brain" >/dev/null; echo $?)" "preserve title comment and links"
+  printf '%s\r\n' --- "title: 'B # literal'" --- > "$E2E_VAULT/brain/x/B.md"
+  e2e_mm rename B C || e2e_fail "quoted hash is part of the title"
+  assert_grep '^title: C' "$E2E_VAULT/brain/x/C.md" "rename quoted hash"
+
   for op in new rename; do
     E2E_VAULT="$E2E_ROOT/special-$op"
     if [ "$op" = new ]; then

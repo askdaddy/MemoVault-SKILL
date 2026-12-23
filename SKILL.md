@@ -369,6 +369,8 @@ Fenced examples inside blockquotes are protected. Frontmatter must start on
 the first line. Close it before moving notes, even if the first `---` was
 intended as a horizontal rule. The helper quotes special YAML titles such
 as `[Q1] report`. Keep using the original spelling when looking them up.
+Renaming refuses an inline comment on the title field to avoid losing it.
+A hash inside a quoted value remains part of the title.
 
 ### Recovering a failed move or rename
 

@@ -159,7 +159,11 @@ mm_eval_summary() {
     FILENAME == ARGV[1] {
       files[$1]=1
       key="title:" $2
-      if (NF==2) names[key]=(key in names && names[key]!=$1 ? "?" : $1)
+      # Some awks insert the left-hand entry before testing membership.
+      if (NF==2) {
+        if (key in names && names[key]!=$1) names[key]="?"
+        else names[key]=$1
+      }
       next
     }
     NF != 6 { bad=1; exit 1 }

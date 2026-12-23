@@ -122,3 +122,45 @@ trace_shared_alias_case() {
   check_metrics "$(e2e_mm health)" tracked_read_hits_7d=1 tracked_cite_hits_7d=2
 }
 trace_shared_alias_case
+
+# Distinguish access events, file identities and unique tracked calls.
+trace_skill_identity() {
+  local E2E_VAULT="$E2E_ROOT/skill-identity" path=brain/skills/Procedure.md ref
+  local ledger="$E2E_VAULT/.memovault/ledger.log" other=brain/skills/Other.md
+  mkdir -p "$E2E_VAULT/brain/skills" "$E2E_VAULT/.memovault"
+  printf '%s\n' --- 'title: Example' 'aliases: [Shortcut]' 'kind: skill' 'heat: growing' --- SkillMarker > "$E2E_VAULT/$path"
+  for ref in "$path" Procedure Example Shortcut; do
+    : > "$ledger"
+    e2e_mm recall SkillMarker --trace S.a >/dev/null
+    assert_contains "$(e2e_mm read "$ref" --trace S.a)" SkillMarker "skill read via $ref"
+    assert_eq "cited=$ref" "$(e2e_mm cite "$ref" --trace S.a)" "skill cite via $ref"
+    check_metrics "$(e2e_mm health)" tracked_read_hits_7d=1 tracked_cite_hits_7d=1 \
+      read_uncited_7d=0 skill_reuse=1
+    e2e_mm cite "$ref" --trace S.a >/dev/null
+    check_metrics "$(e2e_mm stats)" read_7d=1 cite_7d=2 tracked_cite_hits_7d=1 cite_exposures_7d=1
+    assert_eq 'suggest=promote title=Example cites_30d=2 reads_30d=1 feedback_net=0 backlinks=0' \
+      "$(e2e_mm suggest)" "one promotion via $ref"
+  done
+  : > "$ledger"
+  e2e_mm recall SkillMarker --trace S.a >/dev/null
+  e2e_mm read "$path" >/dev/null
+  e2e_mm cite Shortcut >/dev/null
+  check_metrics "$(e2e_mm health)" read_uncited_7d=0 skill_reuse=1 tracked_read_hits_7d=0 tracked_cite_hits_7d=0
+  printf 'ts=%s event=read title=Example kind=skill\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$ledger"
+  e2e_mm cite "$path" >/dev/null
+  check_metrics "$(e2e_mm health)" read_uncited_7d=0 skill_reuse=1
+
+  printf '%s\n' --- 'title: Example' 'kind: skill' --- OtherMarker > "$E2E_VAULT/$other"
+  : > "$ledger"
+  e2e_mm read "$path" >/dev/null
+  e2e_mm cite "$other" >/dev/null
+  e2e_mm cite Example >/dev/null
+  check_metrics "$(e2e_mm health)" read_7d=1 cite_7d=2 read_uncited_7d=1 skill_reuse=0
+  assert_eq "" "$(e2e_mm suggest | grep '^suggest=promote ')" "ambiguous title cannot combine skill activity"
+  : > "$ledger"
+  e2e_mm recall SkillMarker --trace S.a >/dev/null
+  e2e_mm read "$path" --trace S.a >/dev/null
+  e2e_mm cite "$other" --trace S.a >/dev/null
+  check_metrics "$(e2e_mm health)" read_uncited_7d=1 skill_reuse=0 tracked_read_hits_7d=1 tracked_cite_hits_7d=0
+}
+trace_skill_identity

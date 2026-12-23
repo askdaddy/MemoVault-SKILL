@@ -169,3 +169,61 @@ for op in append new; do
     miss_trace_coverage_rate=100 miss_recovery_rate=25 miss_without_followup_rate=25
 done
 E2E_VAULT="$old_vault"
+
+# All aggregate readers must assign the same counters to the same events.
+miss_reader_metrics() {
+  local json
+  check_metrics "$(e2e_mm health)" "$@"
+  check_metrics "$(e2e_mm stats)" "$@"
+  check_metrics "$(e2e_mm observe | sed -n 's/^current\.//p')" "$@"
+  json="$(e2e_mm observe --json)"
+  if command -v node >/dev/null 2>&1; then
+    if node -e '
+      const metrics = JSON.parse(require("fs").readFileSync(0, "utf8")).current.metrics
+      for (const arg of process.argv.slice(1)) {
+        const [key, value] = arg.split("=")
+        require("assert").strictEqual(metrics[key], Number(value), key)
+      }
+    ' "$@" <<< "$json"; then e2e_pass "observe JSON agrees with miss counters"
+    else e2e_fail "observe JSON disagrees with miss counters"; fi
+  else
+    assert_contains "$json" '"metrics":{' "observe JSON has metrics"
+  fi
+}
+
+miss_field_boundaries() {
+  local E2E_VAULT="$E2E_ROOT/miss-boundaries" query details stamp
+  local ledger="$E2E_VAULT/.memovault/ledger.log"
+  mkdir -p "$E2E_VAULT/brain/x" "$E2E_VAULT/.memovault"
+  printf 'OtherMarker\n' > "$E2E_VAULT/brain/x/Other.md"
+  for query in $'XYZ\nhits=1' $'XYZ\rhits=1' $'XYZ\thits=1' $'XYZ\nparent=T.z\ntoken_n=5\nobs=1:codex:1.0.0:1:f\nhits=1'; do
+    : > "$ledger"
+    assert_eq "" "$(e2e_mm recall UnknownToken --trace T.a)" "initial query misses"
+    assert_eq "" "$(e2e_mm recall "$query" --trace T.b --after-miss T.a)" "field-like query misses"
+    assert_eq 2 "$(awk 'END {print NR}' "$ledger")" "one line per recall"
+    miss_reader_metrics recall_7d=2 recall_hits_7d=0 tracked_hits_7d=0 exposures_7d=0 miss_7d=2 \
+      miss_invalid_hits_7d=0 miss_tracked_7d=2 miss_retry_7d=1 miss_retry_hit_7d=0 miss_recovered_7d=0 \
+      miss_followed_unrecovered_7d=1 miss_without_followup_7d=1 miss_trace_coverage_rate=100 \
+      miss_recovery_rate=0 miss_without_followup_rate=50
+    details="$(e2e_mm misses)"
+    assert_contains "$details" 'query="UnknownToken" misses=1 hits=0 status=single retry=1 retry_hit=0' "failed direct retry"
+    assert_contains "$details" 'hits=1" misses=1 hits=0 status=single retry=0' "literal query counted as a miss"
+  done
+
+  stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  # Older writers replaced a newline with a space before the hit-shaped token.
+  printf 'ts=%s event=recall qv=1 key=58595a20686974733d31 parent=- q=XYZ hits=1 token_n=2 hits=0 top=\n' \
+    "$stamp" > "$ledger"
+  miss_reader_metrics recall_7d=1 recall_hits_7d=0 miss_7d=1 miss_invalid_hits_7d=0
+  cat > "$ledger" <<EOF
+ts=$stamp event=recall q=legacy hits=0
+ts=$stamp event=recall q=legacyHit hits=1
+ts=$stamp event=recall q=duplicate hits=1 hits=0
+ts=$stamp event=recall q=missing
+ts=$stamp event=recall q=oversize hits=999999999999999999999
+ts=$stamp event=recall q=invalid hits=oops
+EOF
+  miss_reader_metrics recall_7d=6 recall_hits_7d=1 exposures_7d=1 miss_7d=1 miss_invalid_hits_7d=4 miss_recovered_7d=0
+  assert_contains "$(e2e_mm misses)" 'source=legacy query="legacy" misses=1 hits=0' "legacy row without token count or top"
+}
+miss_field_boundaries

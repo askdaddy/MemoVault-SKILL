@@ -248,6 +248,12 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
+Reading and citing the returned path for one skill leaves zero uncited
+reads and counts one reused skill. Two citations count as two events
+but can convert a given recall only once. Untraced accesses carry a
+reversible local path key for usage counts and earn no trace credit.
+Treat the ledger as private. Keep using explicit paths for duplicate titles.
+
 ### Read-only observation
 
 Use `observe` to inspect the current rolling 168 hours without writing

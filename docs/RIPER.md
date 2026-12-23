@@ -1376,3 +1376,11 @@ Replaying #16 and #17 exposed both over-editing and skipped body links.
 The approved fix keeps byte offsets on the original lines and aligns the
 header and scalar rules. Independent tree comparisons complement staged
 relation checks. Review includes recovery faults and ambiguous headers.
+
+## 2026-12-23 · Issue #28 · Access counts and recovery
+
+The original path protocol exposed title mismatches in reuse metrics.
+Field-like text also produced false recoveries. Retain the ordered
+ledger format and the approved rolling windows. Share the recall field
+parser and resolve access counts separately from trace conversion.
+Review includes mixed readers, ambiguous titles and invalid hit evidence.

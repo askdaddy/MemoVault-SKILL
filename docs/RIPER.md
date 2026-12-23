@@ -1352,3 +1352,13 @@ Display text can imitate a graph hint. The approved design joins structured
 directions after truncation, preserving the actual ranking. Review compares
 both output formats and replays old and new ledger records. Evidence is
 counted separately for positions, recall attempts and shared cited paths.
+
+## 2026-12-23 · Issue #21 · Observation, quality and cost
+
+Snapshot deltas do not describe adjacent windows. A single ledger read and
+two independent passes reuse the approved attribution and recovery logic.
+A paired fixture comparison distinguishes case gains from distinct targets.
+A synthetic ring measures independent CLI calls, including graph setup.
+Review checks window boundaries, privacy, threshold and execution errors,
+both search backends, three benchmark sizes and the unchanged 20 cases.
+No continuous monitoring or real-vault study is part of this change.

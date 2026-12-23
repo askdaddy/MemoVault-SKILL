@@ -242,6 +242,30 @@ are 80/50/50. Percentages round down, with -1 for an empty denominator.
 The old `use_rate` still counts citation events over all recalls. These
 signals cannot prove quality or explain missing follow-up.
 
+### Read-only observation
+
+Use `observe` to inspect the current rolling 168 hours without writing
+a health snapshot. Add `--compare previous` to include the preceding
+168 hours. Select one optional group and request one JSON document
+when needed.
+
+```bash
+"$MM" observe --compare previous --group-by agent
+"$MM" observe --group-by origin --compare previous --json
+```
+
+Check status, visible timestamps, invalid and future rows first. A
+rotated log can hide activity. Review both hit and miss trace coverage
+before interpreting conversion or recovery. Compare counts and percentage
+points separately. Unavailable values have a reason and become null in
+JSON. No evidence of follow-up does not establish non-use. An empty
+readable ledger succeeds. Missing, unreadable or unsafe ledgers fail.
+Use `health` or `stats` separately for inventory, snapshots and hints.
+
+For synthetic testing only, run `eval --compare-graph --limit 5` or
+`bench --size 100`. Compare independent targets as well as raw cases.
+Keep fixture outcomes and benchmark times separate from observed usage.
+
 ### Candidate exposure
 
 On a supporting helper, add `--agent codex` to recall only if Codex

@@ -41,6 +41,11 @@ mm_validate_release_tree() {
     [ "$(mm_version_of "$tree")" = "${RELEASE_TAG#v}" ] &&
     [ "$(awk '/^version: / {print $2}' "$tree/SKILL.md")" = "${RELEASE_TAG#v}" ] ||
       return 1
+  if grep -Fq 'lib/observe.sh' "$tree/scripts/memovault.sh"; then
+    for file in observe.sh window.awk report.awk bench.sh; do
+      [ -s "$tree/scripts/lib/$file" ] || return 1
+    done
+  fi
   for file in install/install.sh install/lib/resolve.sh scripts/lib/fs.sh scripts/lib/obs.sh; do
     [ -s "$tree/$file" ] || return 1
   done

@@ -312,6 +312,17 @@ parent once. Types overlap. Conflicts, orphaned children, future events
 and same-second children earlier in the ledger cannot establish a link.
 The legacy capture heuristic counts events independently and remains intact.
 
+The same evidence yields a partition by unique parent attempt, independent
+of query grouping. Z = `miss_7d` and M = `miss_tracked_7d`. After rejecting
+collisions, a successful direct retry or public search puts its parent in
+A (`miss_recovered_7d`) once. Otherwise any valid direct action, including
+new or append, gives F (`miss_followed_unrecovered_7d`). The remaining U
+(`miss_without_followup_7d`) may reflect missing evidence. A + F + U = M.
+With 6/4/1/2/1 for Z/M/A/F/U, `miss_trace_coverage_rate` (M/Z) is 66%,
+`miss_recovery_rate` (A/M) and `miss_without_followup_rate` (U/M) are
+both 25%. Round down and use -1 for an empty denominator. An unlinked
+attempt has no known order in a retry sequence. No new snapshot deltas.
+
 `misses [--limit N]` consumes the ledger without producing a snapshot.
 The default limit is 10. Sort by descending misses, exact before legacy,
 then ascending key bytes. Only this local report prints escaped queries.

@@ -410,7 +410,12 @@ title and delimiters. A bare Wiki name stays unchanged on a folder move.
 When renaming, retain distinct valid aliases and update matching names
 or explicit paths. The renderer preserves CRLF and the last newline state.
 An existing title field follows a changed basename. Other metadata,
-including domain, is left alone.
+including domain, is left alone. Creation and relocation quote special YAML
+scalars with single quotes and double embedded apostrophes. A header must
+start on line one. Both delimiter lines allow trailing spaces and tabs.
+Relocation stops before committing if any scanned header is unclosed.
+The scanner strips blockquote markers only to identify fences. An isolated
+opening bracket leaves later complete links eligible for scanning.
 
 Recheck the inventory and compare originals before committing. Install
 the destination without clobbering it, replace edited sources, verify the

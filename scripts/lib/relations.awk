@@ -4,7 +4,11 @@ BEGIN { FS=OFS="\t"; root=ENVIRON["MV_ROOT"]; lookup=ENVIRON["MV_LOOKUP"]; if (m
 function trim(s) { sub(/^[ \t]+/,"",s); sub(/[ \t\r]+$/,"",s); return s }
 function unquote(s,    q) {
   s=trim(s); q=substr(s,1,1)
-  return ((q=="\"" || q=="\047") && substr(s,length(s))==q) ? substr(s,2,length(s)-2) : s
+  if (length(s)>1 && (q=="\"" || q=="\047") && substr(s,length(s))==q) {
+    s=substr(s,2,length(s)-2)
+    if (q=="\047") gsub(/\047\047/,"\047",s)
+  }
+  return s
 }
 function stem(p) { sub(/^.*\//,"",p); sub(/\.md$/,"",p); return p }
 function parent(p) { return sub(/\/[^\/]*$/,"",p) ? p : "" }
@@ -103,14 +107,19 @@ function endpair(s,i,left,right,    j,x,d) {
   return 0
 }
 function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,tail,n) {
-  mark=s; sub(/^ ? ? ?/,"",mark); c=substr(mark,1,1)
+  # Strip blockquote markers only for fence detection. Offsets use the original.
+  mark=s; depth=0
+  while (sub(/^ ? ? ?>[ \t]?/,"",mark)) depth++
+  if (depth<fdepth) fence=""
+  if (fence!="" && depth>fdepth) return
+  sub(/^ ? ? ?/,"",mark); c=substr(mark,1,1)
   if (fence!="") {
     if (c!=fence) return
     n=runlen(mark,1,c)
     if (c==fence && n>=fwidth && substr(mark,n+1) ~ /^[ \t\r]*$/) fence=""
     return
   }
-  if (mark ~ /^(```|~~~)/) { fence=c; fwidth=runlen(mark,1,c); return }
+  if (mark ~ /^(```|~~~)/) { fence=c; fdepth=depth; fwidth=runlen(mark,1,c); return }
   for (i=1;i<=length(s);i++) {
     c=substr(s,i,1)
     if (c=="\\") { i++; continue }
@@ -128,7 +137,7 @@ function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,t
     if (c!="[") continue
     skip=(i>1 && substr(s,i-1,1)=="!")
     j=endpair(s,i,"[","]")
-    if (!j) break
+    if (!j) continue
     if (substr(s,i+1,1)=="[" && substr(s,j-1,1)=="]") {
       x=substr(s,i+2,j-i-3)
       k=index(x,"|"); label=k?substr(x,k+1):""
@@ -149,7 +158,7 @@ function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,t
     while (substr(s,a,1) ~ /[ \t]/) a++
     if (substr(s,a,1)=="<") {
       a++; k=index(substr(s,a),">")
-      if (!k) break
+      if (!k) continue
       k+=a-1; r=k+1
     } else {
       depth=0
@@ -165,7 +174,7 @@ function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,t
     tail=substr(s,r)
     if (!match(tail,/^[ \t]*("[^"]*"|\047[^\047]*\047|\([^()]*\))?[ \t]*\)/)) {
       stop=endpair(s,j+1,"(",")")
-      if (!stop) break
+      if (!stop) continue
       i=stop;continue
     }
     i=r+RLENGTH-1
@@ -174,25 +183,26 @@ function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,t
     else emit(src,offset+a-1,"md",substr(s,a,k-a),label)
   }
 }
-function readnote(src,    f,ln,s,rc,fm,off,m,parts,k,bytes) {
+function readnote(src,    f,ln,s,rc,fm,off,m,parts,k,bytes,t,a) {
   f=root "/" src; fence=""
   while ((rc=(getline s < f))>0) {
     ln++; bytes=length(s)+1
-    if (ln==1 && s ~ /^---\r?$/) fm=1
-    else if (fm && s ~ /^---\r?$/) fm=0
-    else if (fm) {
-      if (s ~ /^title:/) {
-        add(names,unquote(substr(s,7)),src)
-        if (focus==src) focusTitle=unquote(substr(s,7))
-      }
-      if (s ~ /^aliases:[ \t]*\[/) {
-        sub(/^aliases:[ \t]*\[/,"",s); sub(/\][ \t\r]*$/,"",s)
-        m=split(s,parts,",")
+    if (ln==1 && s ~ /^---[ \t]*\r?$/) fm=1
+    else if (fm && s ~ /^---[ \t]*\r?$/) {
+      fm=0
+      add(names,t,src)
+      if (focus==src) focusTitle=t
+      if (a!="") {
+        sub(/^aliases:[ \t]*\[/,"",a); sub(/\][ \t\r]*$/,"",a)
+        m=split(a,parts,",")
         for (k=1;k<=m;k++) {
           add(aliases,unquote(parts[k]),src)
           if (focus==src) focusAlias[unquote(parts[k])]=1
         }
       }
+    } else if (fm) {
+      if (s ~ /^title:/) t=unquote(substr(s,7))
+      if (s ~ /^aliases:[ \t]*\[/) a=s
     } else if (lookup!="") break
     else if (index(s,"[") || index(s,"`") || index(s,"~~~")) {
       file[++lines]=src; body[lines]=s; start[lines]=off+0
@@ -201,6 +211,7 @@ function readnote(src,    f,ln,s,rc,fm,off,m,parts,k,bytes) {
   }
   close(f)
   if (rc<0) fail("cannot read note inventory")
+  if (fm && moving) fail("unclosed frontmatter during relocation")
 }
 NF==2 {symlinks[$1]=$2;next}
 NF!=1 {fail("invalid inventory")}

@@ -39,7 +39,9 @@ mm_move_snapshot() {
 }
 
 mm_move_render() {
-  local rel target size original proposed
+  local rel target size original proposed scalar
+  scalar="${new##*/}"
+  scalar="$(mmfs_yaml_title "${scalar%.md}")" || return 1
   cp -Rp "$stage/before" "$stage/after" || return 1
   mkdir -p "$stage/after/${new%/*}" || return 1
   while IFS=$'\t' read -r rel target; do
@@ -52,7 +54,7 @@ mm_move_render() {
     # Text tools do not agree on embedded NULs. Refuse to rewrite binary data.
     LC_ALL=C tr -d '\000' < "$original" | cmp -s "$original" - || return 1
     size="$(wc -c < "$original")" || return 1
-    LC_ALL=C MV_STEP=render MV_SRC="$rel" MV_SIZE="$size" MV_OLD="$old" MV_DEST="$new" \
+    LC_ALL=C MV_SCALAR="$scalar" MV_STEP=render MV_SRC="$rel" MV_SIZE="$size" MV_OLD="$old" MV_DEST="$new" \
       awk -f "$MM_ROOT/lib/rewrite.awk" "$stage/edits" "$original" > "$proposed" || return 1
   done < "$stage/manifest"
   mm_move_scan after 0 || return 1

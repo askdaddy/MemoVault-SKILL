@@ -142,6 +142,12 @@ and 09 when adding a runtime component.
 
 ## Testing relocation
 
+Build a separate expected tree directly from fixed text. Compare it with
+the entire resulting note tree after each operation, including line
+endings and final newlines. Check blockquote fences, stray brackets and
+frontmatter delimiters with whitespace. A second scan alone shares the
+same parsing assumptions as the first.
+
 Use `scripts/e2e/suites/20-relocate.sh` in the isolated harness. One simulated
 agent captures a target and referencing note. Another recalls and traces
 it before and after the first changes the target and moves the source.

@@ -143,9 +143,25 @@ mm_eval_pair() {
   ' "$cases" || mm_die "eval: invalid comparison fixture"
   off="$(mm_eval_cases --no-graph)" && on="$(mm_eval_cases "")" ||
     mm_die "eval: comparison execution failed"
-  printf '%s\n%s\n' "$off" "$on" | LC_ALL=C awk -F '\t' '
-    FILENAME == ARGV[1] { files[$1]=1; next }
-    FILENAME == ARGV[2] { names[$1]=$2; next }
+  # A relation alias can resolve a link without matching a displayed title.
+  local path link title
+  while IFS=$'\t' read -r path link; do
+    [[ "$path" == brain/* && -z "$link" ]] || continue
+    title="$(mmfs_get_prop "$MM_VAULT/$path" title)" || return 1
+    if [ -z "$title" ]; then title="${path##*/}"; title="${title%.md}"; fi
+    printf '%s\t%s\n' "$path" "$title" || return 1
+  done < "$MM_REL_DIR/files" > "$MM_REL_DIR/display" || return 1
+  printf '%s\n%s\n' "$off" "$on" | mm_eval_summary "$MM_REL_DIR/display"
+}
+
+mm_eval_summary() {
+  LC_ALL=C awk -F '\t' '
+    FILENAME == ARGV[1] {
+      files[$1]=1
+      key="title:" $2
+      if (NF==2) names[key]=(key in names && names[key]!=$1 ? "?" : $1)
+      next
+    }
     NF != 6 { bad=1; exit 1 }
     {
       side=seen[$1]++
@@ -166,18 +182,27 @@ mm_eval_pair() {
       else if ($5<rank[$1]) outcome="improved"
       else outcome=($5>rank[$1] ? "declined" : "unchanged")
       counts[outcome]++
-      # Match a title only through the validated unique name catalog.
-      path=($3 ~ /^path:/ ? substr($3,6) : names[$3])
+      path=($3 ~ /^path:/ ? substr($3,6) : names["title:" $3])
       if (!(path in files) || path !~ /^brain\//) { unresolved++; next }
-      if (!scenario[$2,path]++) { distinct++; unique[outcome]++ }
+      # A length prefix keeps the original query bytes and the path distinct.
+      key=length($2) ":" $2 path
+      pair=hit[$1] FS rank[$1] FS $4 FS $5
+      if (key in scenario && scenario[key]!=pair) conflict[key]=1
+      scenario[key]=pair
+      result[key]=outcome
     }
     END {
       if (bad || !n || n != pos+neg) exit 1
+      for (key in scenario) {
+        if (key in conflict) { conflicts++; continue }
+        distinct++; unique[result[key]]++
+      }
       printf "cases=%d positives=%d no_answer=%d\n",n,pos,neg
       printf "gained=%d lost=%d improved=%d declined=%d unchanged=%d neither=%d\n",
         counts["gained"],counts["lost"],counts["improved"],counts["declined"],counts["unchanged"],counts["neither"]
       printf "distinct=%d unresolved=%d distinct_gained=%d distinct_lost=%d distinct_improved=%d distinct_declined=%d distinct_unchanged=%d distinct_neither=%d\n",
         distinct,unresolved,unique["gained"],unique["lost"],unique["improved"],unique["declined"],unique["unchanged"],unique["neither"]
+      printf "distinct_conflicts=%d\n",conflicts
       for (i=0;i<2;i++) {
         pct=(pos ? int(hits[i]*100/pos) : -1)
         pass[i]=(pos ? (pct>=80) : -1)
@@ -187,5 +212,5 @@ mm_eval_pair() {
       printf "false_returns_delta=%d\n",errors[1]-errors[0]
       printf "complete=1 off_pass=%d on_pass=%d\n",pass[0],pass[1]
     }
-  ' "$MM_REL_DIR/files" "$MM_REL_DIR/names" -
+  ' "$1" -
 }

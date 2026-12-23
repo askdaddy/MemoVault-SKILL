@@ -1384,3 +1384,11 @@ Field-like text also produced false recoveries. Retain the ordered
 ledger format and the approved rolling windows. Share the recall field
 parser and resolve access counts separately from trace conversion.
 Review includes mixed readers, ambiguous titles and invalid hit evidence.
+
+## 2026-12-23 · Issue #29 · Evaluation and joint review
+
+The first-line pipe confused normal early termination with search failure.
+Alias resolution also differed from the scorer. The approved evaluation
+keeps raw scores, groups only verified targets and reports conflicts.
+Review includes traversal permissions, reordered cases, both backends,
+three ring sizes and all preceding integration regressions.

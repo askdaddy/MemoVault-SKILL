@@ -12,15 +12,64 @@ observe_fingerprint() {
 
 observe_error() {
   local status="$1" out rc=0
-  out="$(observe_run --json 2>"$E2E_ROOT/observe-error")" || rc=$?
-  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -Eq "\"status\"[[:space:]]*:[[:space:]]*\"$status\""; then
-    e2e_pass "observe reports $status and fails"
-  else
-    e2e_fail "observe reports $status and fails" "exit $rc"
-  fi
-  case "$out$(cat "$E2E_ROOT/observe-error")" in
-    *OutsideSecret*) e2e_fail "observe disclosed external data" ;;
-  esac
+  out="$(observe_run --json 2>&1)" || rc=$?
+  assert_eq 1 "$rc" "observe JSON $status fails"
+  assert_eq "{\"schema_version\":1,\"status\":\"$status\"}" "$out" "JSON $status discloses only status"
+  rc=0
+  out="$(observe_run 2>&1)" || rc=$?
+  assert_eq 1 "$rc" "observe text $status fails"
+  assert_eq "schema_version=1
+status=$status" "$out" "text $status discloses only status"
+}
+
+observe_matrix() {
+  local mode group text json
+  for mode in current previous; do
+    for group in none agent origin; do
+      set --
+      [ "$mode" = current ] || set -- --compare previous
+      [ "$group" = none ] || set -- "$@" --group-by "$group"
+      text="$(observe_run "$@")" || e2e_fail "$mode $group text read-only"
+      json="$(observe_run --json "$@")" || e2e_fail "$mode $group JSON read-only"
+      case "$text$json" in
+        *Private*|*LegacySecret*|*"$hex"*|*brain/x/*|*"$E2E_VAULT"*) e2e_fail "$mode $group leaked data" ;;
+      esac
+      check_metrics "$text" schema_version=1 status=readable observed_at=2026-11-25T08:00:00Z \
+        current.start_exclusive=2026-11-18T08:00:00Z current.end_inclusive=2026-11-25T08:00:00Z current.recall_7d=3
+      case "$json" in
+        '{"schema_version":1,"status":"readable","observed_at":"2026-11-25T08:00:00Z"'*'"current":{'*'"metrics":{"recall_7d":3,'*) ;;
+        *) e2e_fail "$mode $group JSON header and current window" ;;
+      esac
+      if [ "$mode" = previous ]; then
+        check_metrics "$text" previous.start_exclusive=2026-11-11T08:00:00Z previous.end_inclusive=2026-11-18T08:00:00Z \
+          delta.recall_7d=1 delta.recall_7d_unit=count delta.recall_hit_rate=16 delta.graph_enabled_7d_reason=incomplete_metadata
+      else
+        case "$text$json" in *previous*|*delta*) e2e_fail "$group unexpected comparison" ;; esac
+      fi
+      case "$group" in
+        none) case "$text$json" in *group_by*|*groups*) e2e_fail "unexpected grouping" ;; esac ;;
+        agent) check_metrics "$text" group_by=agent current.groups.codex.recall_7d=2 ;;
+        origin) check_metrics "$text" group_by=origin current.groups.fulltext.exposures_7d=2 ;;
+      esac
+      # Reconstruct every text key in JSON order, including typed nulls.
+      if command -v node >/dev/null 2>&1; then
+        if node -e '
+          const fs = require("fs")
+          const lines = []
+          function visit(obj, prefix) {
+            for (const [key, value] of Object.entries(obj)) {
+              if (value !== null && typeof value === "object") {
+                visit(value, prefix + (key === "metrics" ? "" : key + "."))
+              } else lines.push(prefix + key + "=" + (value === null ? "unavailable" : value))
+            }
+          }
+          visit(JSON.parse(fs.readFileSync(0, "utf8")), "")
+          require("assert").strictEqual(lines.join("\n"), process.argv[1])
+        ' "$text" <<< "$json"; then e2e_pass "$mode $group ordered JSON and text agree"
+        else e2e_fail "$mode $group ordered JSON and text disagree"; fi
+      fi
+    done
+  done
 }
 
 observe_suite() {
@@ -111,6 +160,7 @@ EOF
   before="$(observe_fingerprint)"
   chmod 400 "$snap" "$log"
   chmod 500 "$meta" "$E2E_VAULT"
+  observe_matrix
   rc=0
   out="$(TZ=America/New_York observe_run --group-by agent --compare previous)" || rc=$?
   chmod 700 "$meta" "$E2E_VAULT"
@@ -119,6 +169,16 @@ EOF
   assert_eq "$plain" "$out" "observe ignores snapshots and local timezone"
   assert_eq "$before" "$(observe_fingerprint)" "read-only inventory unchanged"
 
+  local dir
+  for dir in "$E2E_VAULT" "$meta"; do
+    chmod 400 "$dir"
+    if [ ! -x "$dir" ]; then
+      observe_error unreadable
+    else
+      printf 'SKIP  traversal check for %s (effective user retains access)\n' "$(basename "$dir")"
+    fi
+    chmod 700 "$dir"
+  done
   chmod 000 "$log"
   if [ ! -r "$log" ]; then observe_error unreadable; fi
   chmod 600 "$log"
@@ -130,6 +190,9 @@ EOF
   rmdir "$log"
   printf '%s\n' OutsideSecret > "$outside"
   before="$(cksum "$outside" "$snap" "$meta/saved")"
+  ln -s "$meta/absent" "$log"
+  observe_error unsafe
+  rm "$log"
   ln -s "$outside" "$log"
   observe_error unsafe
   rm "$log"

@@ -41,7 +41,7 @@ mm_check_relations() {
 MM_REL_DIR=""
 mm_rel_cleanup() {
   [ -n "$MM_REL_DIR" ] || return 0
-  rm -f "$MM_REL_DIR/files" "$MM_REL_DIR/names" "$MM_REL_DIR/rows"
+  rm -f "$MM_REL_DIR/files" "$MM_REL_DIR/names" "$MM_REL_DIR/rows" "$MM_REL_DIR/display"
   rmdir "$MM_REL_DIR"
 }
 

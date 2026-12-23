@@ -511,3 +511,18 @@ count and list. Keep events with missing, ambiguous or invalid counts in
 the call denominator and report them in `miss_invalid_hits_7d` without
 crediting a miss, hit, exposure or recovery. Bad optional dimensions
 leave independent path evidence usable.
+
+## Independent evaluation targets
+
+Build the evaluation catalog from checked brain files, using the same
+title property and filename fallback as the scorer. Group positives by
+exact query bytes and one verified target path. An ambiguous title, a
+missing target or an alias with no matching display title remains an
+unresolved row. Aggregate only consistent groups. Count conflicting
+hit or rank pairs once per excluded group in `distinct_conflicts`.
+The original cases still determine the graph-on threshold.
+
+Both search backends limit snippet extraction at the producer. Backend
+errors invalidate the comparison before any partial output is published.
+Observation checks traversal of ordinary directories before physical
+resolution and still validates the ledger boundary before reading it.

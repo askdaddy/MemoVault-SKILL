@@ -277,6 +277,11 @@ Use `health` or `stats` separately for inventory, snapshots and hints.
 For synthetic testing only, run `eval --compare-graph --limit 5` or
 `bench --size 100`. Compare independent targets as well as raw cases.
 Keep fixture outcomes and benchmark times separate from observed usage.
+Use an exact displayed title or `path:brain/...` in a fixture. Aliases
+alone do not score. Inspect `unresolved` and `distinct_conflicts` before
+interpreting gains. A complete comparison can exit 1 below the threshold.
+Exit 2 means there is no usable comparison. For `observe`, check directory
+traversal and file readability on `unreadable`. Stop on `unsafe`.
 
 ### Candidate exposure
 

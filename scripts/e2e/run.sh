@@ -56,7 +56,8 @@ SYNTAX_FAILS=$E2E_FAIL
 
 run_suites() {
   local s
-  for s in 01-preflight 02-capture 03-retrieve 04-graph 05-organize 06-obs 07-acceptance 08-forward 09-upgrade 10-snip 11-trace 12-misses 13-release 14-path 15-integrity 16-trust 17-snapshot 18-relations 19-edges 20-relocate 21-exposures; do
+  for s in 01-preflight 02-capture 03-retrieve 04-graph 05-organize 06-obs 07-acceptance 08-forward 09-upgrade 10-snip 11-trace 12-misses 13-release 14-path 15-integrity 16-trust 17-snapshot 18-relations 19-edges 20-relocate 21-exposures \
+    22-observe 23-paired 24-bench; do
     if [ -f "$HERE/suites/${s}.sh" ]; then
       # shellcheck disable=SC1090
       E2E_PHASE=shell . "$HERE/suites/${s}.sh"

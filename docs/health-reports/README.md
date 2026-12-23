@@ -273,3 +273,15 @@ links affect `orphans` output only. When `hint=orphan_baseline_changed`
 appears, retain `delta_orphan_pct` for compatibility and mark it incomparable
 in the report. Resume comparisons from the next same-method snapshot.
 Keep historical reports and the rolling 168-hour window unchanged.
+
+### 只读周窗对照
+
+用 `observe --compare previous --group-by agent --json` 按发起召回的调用方核对，
+或把 `agent` 换成 `origin` 按展示位置核对。保留观察时刻、两窗起止、首末可见时间、
+时间异常行、分子、分母和 unknown。前窗右端与本窗左端相同，边界事件只属于前窗。
+计数差用次，百分比差用百分点。缺失、不可读与空账本分开写，null 连同原因一起保留。
+此命令不写快照。旧 `health` 报告的 `delta_*` 比较上次快照，两者不能直接互换。
+
+先看命中与未命中追踪覆盖，再看转化与直接找回。证据不足时先核对宿主接入，
+不因缺测推断未采用。轮转后的记录只能代表可见范围。获准接入后再用两个完整自然窗口
+讨论调整。合成评测和性能测试另列，不并入真实使用数据，不自动采集或上报。

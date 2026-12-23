@@ -449,3 +449,35 @@ With fewer than two distinct known callers having tracked hits,
 `shared_paths_7d` is -1. Otherwise count unique relative paths cited by
 at least two such callers, without printing paths. Self-reporting cannot
 prove identity, authorship, continuity after renaming or net graph benefit.
+
+## Read-only observation
+
+`observe` validates the physical ledger path and reads one in-memory copy.
+It never opens note bodies or snapshots, creates an index or appends to the
+ledger. The memory cost scales with the visible log and its candidate lists.
+One UTC time T defines (T - 604800, T] and (T - 1209600, T - 604800].
+`window.awk` checks calendar dates and UTC timestamps before feeding each
+window to a separate `trace.awk` instance. Both passes preserve file order.
+No attempt, parent, collision or citation carries between windows.
+
+`report.awk` serializes the same aggregates as dotted text keys or a single
+JSON object with `schema_version` 1. Errors for missing, unreadable and
+unsafe ledgers use distinct statuses and exit nonzero. Invalid options
+give usage only. A readable empty log has zero events. Visible timestamps
+span valid nonfuture records, including records outside both windows.
+They cannot establish how much was rotated away.
+
+Each window names exclusive start and inclusive end. `metrics` contains
+activity and all conversion, recovery and exposure denominators. `ranks`
+partitions positions. Optional `groups` partitions initiating recalls by
+agent or positions by origin. Never distribute independent reads, searches
+or captures across callers. A zero-hit recall contributes no positions.
+Unknown rows retain uncovered counts. Only aggregate keys, allowed names,
+canonical times and fixed status values reach the report.
+
+`--compare previous` adds the previous window and overall `delta` values
+with `_unit` per field. Subtract displayed integer percentages in percentage
+points. A missing denominator, insufficient callers, absent previous evidence
+or incompatible source coverage can suppress a value. Text says unavailable,
+JSON uses null and `_reason` identifies the gap. This calculation never uses
+or changes the 12 historical snapshot deltas.

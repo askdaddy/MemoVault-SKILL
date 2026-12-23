@@ -569,6 +569,11 @@ mmfs_log_recall() {
   mm_obs_log event=recall "$@"
 }
 
+# A backend failure must not turn into an apparent evaluation miss.
+mmfs_rank_cleanup() {
+  rm -f "$tmpa" "$tmpb" "$tmpm" "$tok_file" "$union_file" "$scored_file"
+}
+
 # Evaluation uses the same ranking with structured output and no vault writes.
 mmfs_recall_ranked() {
   local eval_output="$1"
@@ -613,7 +618,7 @@ mmfs_recall_ranked() {
   local abs rel fpath snippet
   local title kind heat updated hs ks
   local q_tok rank_a=0 token_n=0 tok tok_hits
-  local tmpa tmpb tmpm tok_file union_file scored_file
+  local tmpa tmpb tmpm tok_file union_file scored_file neighbors
   q_tok="$(printf '%s' "$q" | tr ' ' '_')"
   tmpa="$(mktemp)"
   tmpb="$(mktemp)"
@@ -621,22 +626,26 @@ mmfs_recall_ranked() {
   tok_file="$(mktemp)"
   union_file="$(mktemp)"
   scored_file="$(mktemp)"
-  mmfs_query_tokens "$q" > "$tok_file"
+  if [ "$eval_output" = 1 ]; then
+    [ -f "$tmpa" ] && [ -f "$tmpb" ] && [ -f "$tmpm" ] && [ -f "$tok_file" ] &&
+      [ -f "$union_file" ] && [ -f "$scored_file" ] || { mmfs_rank_cleanup; return 1; }
+  fi
+  mmfs_query_tokens "$q" > "$tok_file" || { mmfs_rank_cleanup; return 1; }
   if [ "$eval_output" != 1 ]; then
     qkey="$(awk '{printf "%s%s", (NR>1 ? " " : ""), $0}' "$tok_file" | mm_obs_hex)"
   fi
-  token_n="$(grep -c . "$tok_file" 2>/dev/null || true)"
+  token_n="$(grep -c . "$tok_file" 2>/dev/null)" || [ "$?" = 1 ] || { mmfs_rank_cleanup; return 1; }
   [ -n "$token_n" ] || token_n=0
 
   if [ "$token_n" -gt 0 ]; then
     while IFS= read -r tok || [ -n "$tok" ]; do
       [ -n "$tok" ] || continue
       if command -v rg >/dev/null 2>&1; then
-        rg -l -F -- "$tok" "$MM_VAULT/brain" 2>/dev/null || true
+        rg -l -F -- "$tok" "$MM_VAULT/brain" 2>/dev/null || [ "$?" = 1 ] || [ "$eval_output" != 1 ] || exit 1
       else
-        grep -rlF -- "$tok" "$MM_VAULT/brain" 2>/dev/null || true
+        grep -rlF -- "$tok" "$MM_VAULT/brain" 2>/dev/null || [ "$?" = 1 ] || [ "$eval_output" != 1 ] || exit 1
       fi
-    done < "$tok_file" | sort -u > "$union_file"
+    done < "$tok_file" | sort -u > "$union_file" || { mmfs_rank_cleanup; return 1; }
   fi
 
   if [ -s "$union_file" ]; then
@@ -653,15 +662,19 @@ mmfs_recall_ranked() {
           if rg -F -q -- "$tok" "$abs" 2>/dev/null; then
             tok_hits=$((tok_hits + 1))
             if [ -z "$snippet" ]; then
-              snippet="$(rg --no-heading -n -F -m 1 -- "$tok" "$abs" 2>/dev/null | head -1)"
+              snippet="$(rg --no-heading -n -F -m 1 -- "$tok" "$abs" 2>/dev/null | head -1)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
             fi
+          elif [ "$?" -gt 1 ] && [ "$eval_output" = 1 ]; then
+            mmfs_rank_cleanup; return 1
           fi
         else
           if grep -Fq -- "$tok" "$abs" 2>/dev/null; then
             tok_hits=$((tok_hits + 1))
             if [ -z "$snippet" ]; then
-              snippet="$(grep -nF -- "$tok" "$abs" 2>/dev/null | head -1)"
+              snippet="$(grep -nF -- "$tok" "$abs" 2>/dev/null | head -1)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
             fi
+          elif [ "$?" -gt 1 ] && [ "$eval_output" = 1 ]; then
+            mmfs_rank_cleanup; return 1
           fi
         fi
       done < "$tok_file"
@@ -688,7 +701,7 @@ mmfs_recall_ranked() {
       rank_a=$((rank_a + 1))
       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$fpath" "$rank_a" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet"
-    done > "$tmpa"
+    done > "$tmpa" || { mmfs_rank_cleanup; return 1; }
   fi
   rm -f "$tok_file" "$union_file" "$scored_file"
 
@@ -714,6 +727,7 @@ mmfs_recall_ranked() {
       topn=$((topn + 1))
       [ "$topn" -gt "$max_seed" ] && break
       # outgoing
+      neighbors="$(mm_rel_project out "$seed_path")" || { mmfs_rank_cleanup; return 1; }
       while IFS= read -r nrel; do
         [ -n "$nrel" ] || continue
         nabs="$MM_VAULT/$nrel"
@@ -736,10 +750,9 @@ mmfs_recall_ranked() {
         snippet="graph-neighbor of $seed_title"
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\to\n' \
           "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
-      done <<EOF
-$(mm_rel_project out "$seed_path")
-EOF
+      done <<< "$neighbors"
       # incoming (backlinks)
+      neighbors="$(mm_rel_project in "$seed_path")" || { mmfs_rank_cleanup; return 1; }
       while IFS= read -r nrel; do
         [ -n "$nrel" ] || continue
         case "$nrel" in
@@ -766,9 +779,7 @@ EOF
         snippet="graph-backlink to $seed_title"
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\ti\n' \
           "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
-      done <<EOF
-$(mm_rel_project in "$seed_path")
-EOF
+      done <<< "$neighbors"
     done < "$tmpa"
   fi
 
@@ -798,12 +809,12 @@ EOF
         printf "%.8f\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", score, m[1], m[2], m[3], p, m[4], m[5], m[6], m[7]
       }
     }
-  ' "$tmpa" "$tmpb" 2>/dev/null | sort -t'	' -k1,1nr -k2,2nr -k3,3nr -k4,4r > "$tmpm"
+  ' "$tmpa" "$tmpb" 2>/dev/null | sort -t'	' -k1,1nr -k2,2nr -k3,3nr -k4,4r > "$tmpm" || { mmfs_rank_cleanup; return 1; }
 
   local ranked hits=0 titles top_tok
-  ranked="$(head -n "$limit" "$tmpm")"
+  ranked="$(head -n "$limit" "$tmpm")" || { mmfs_rank_cleanup; return 1; }
   if [ "$eval_output" = 1 ]; then
-    printf '%s\n' "$ranked" | awk -F '\t' 'NF { print $5 "\t" $6 }'
+    printf '%s\n' "$ranked" | awk -F '\t' 'NF { print $5 "\t" $6 }' || { mmfs_rank_cleanup; return 1; }
     rm -f "$tmpa" "$tmpb" "$tmpm"
     return 0
   fi

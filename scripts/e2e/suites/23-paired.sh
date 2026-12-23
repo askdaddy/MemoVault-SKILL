@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# The original fixture and extra graph cases have independent denominators.
+paired_eval_suite() {
+  local data="$E2E_ROOT/paired" out rc before side single selected name
+  local log="$E2E_VAULT/.memovault/ledger.log"
+  before="$(cksum "$log")"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --limit 5)" || rc=$?
+  assert_eq 0 "$rc" "paired graph threshold"
+  assert_eq 20 "$(printf '%s\n' "$out" | awk '/^case=/{n++}END{print n+0}')" "all paired IDs"
+  assert_contains "$out" 'case=c2 off_hit=0 off_rank=0 on_hit=1 on_rank=2' "gained by title"
+  assert_contains "$out" 'case=graph1 off_hit=0 off_rank=0 on_hit=1 on_rank=2' "gained by path"
+  assert_contains "$out" 'gained=2 lost=0 improved=0 declined=0 unchanged=15 neither=0' "positive changes"
+  assert_contains "$out" 'distinct=16 unresolved=0 distinct_gained=1' "one independent gain"
+  assert_contains "$out" 'mode=off hits=15 hit_at_k=88 top1_hits=11 top5_hits=15 false_returns=1' "off metrics"
+  assert_contains "$out" 'mode=on hits=17 hit_at_k=100 top1_hits=11 top5_hits=17 false_returns=1' "on metrics"
+  assert_contains "$out" 'false_returns_delta=0' "no-answer change"
+  assert_contains "$out" 'complete=1 off_pass=1 on_pass=1' "successful complete run"
+  for side in off on; do
+    if [ "$side" = off ]; then
+      single="${eval_no_graph:-$(e2e_mm eval --no-graph --limit 5)}"
+      selected="$(printf '%s\n' "$out" | awk '/^case=/{print $1,$2,$3}' | sed 's/ off_/ /g')"
+    else
+      single="${ev:-$(e2e_mm eval --limit 5)}"
+      selected="$(printf '%s\n' "$out" | awk '/^case=/{print $1,$4,$5}' | sed 's/ on_/ /g')"
+    fi
+    assert_eq "$(printf '%s\n' "$single" | awk '/^case=/{print $1,$2,$3}')" "$selected" "pair matches $side replay"
+  done
+  mkdir -p "$data/brain/x" "$data/brain/y" "$data/bin"
+  printf 'EdgeToken [[Spoke]]\n' > "$data/brain/x/Hub.md"
+  printf 'elsewhere\n' > "$data/brain/x/Spoke.md"
+  printf '[Hub](../x/Hub.md)\n' > "$data/brain/y/Incoming.md"
+  for name in A B C D E; do printf 'RankToken\n' > "$data/brain/x/$name.md"; done
+  printf '[[Extra]]\n' >> "$data/brain/x/A.md"
+  printf '%s\n' --- 'heat: evergreen' --- > "$data/brain/x/Extra.md"
+  printf 'out\tEdgeToken\tSpoke\nin\tEdgeToken\tpath:brain/y/Incoming.md\nfall\tRankToken\tB\ndrop\tRankToken\tE\nweak\tEdgeToken\t-\n' > "$data/cases.tsv"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --fixture "$data")" || rc=$?
+  assert_eq 1 "$rc" "threshold failure"
+  assert_contains "$out" 'complete=1 off_pass=0 on_pass=0' "below-threshold comparison still complete"
+  assert_contains "$out" 'case=out off_hit=0 off_rank=0 on_hit=1 on_rank=2' "outgoing edge"
+  assert_contains "$out" 'case=in off_hit=0 off_rank=0 on_hit=1 on_rank=3' "cross-domain backlink"
+  assert_contains "$out" 'distinct_gained=2' "same query with different targets"
+  assert_contains "$out" 'case=fall off_hit=1 off_rank=2 on_hit=1 on_rank=3' "rank decline"
+  assert_contains "$out" 'case=drop off_hit=1 off_rank=5 on_hit=0 on_rank=0' "fell out of top five"
+  assert_contains "$out" 'case=weak off_hit=0 off_rank=0 on_hit=0 on_rank=0' "false return on both sides"
+  printf 'only\tEdgeToken\tSpoke\n' > "$data/cases.tsv"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --fixture "$data" --limit 1)" || rc=$?
+  assert_eq 1 "$rc" "paired top one threshold"
+  assert_contains "$out" 'mode=on hits=0 hit_at_k=0 top1_hits=0 top5_hits=1' "top five independent of limit"
+  # No candidates in the first pass. A broken second pass is an error.
+  printf '%s\n' '#!/usr/bin/env bash' 'if [ -e "$PAIRED_MARK" ]; then exit 2; fi' ': > "$PAIRED_MARK"' 'exit 1' > "$data/bin/rg"
+  chmod +x "$data/bin/rg"
+  rc=0
+  out="$(PATH="$data/bin:$PATH" PAIRED_MARK="$data/mark" e2e_mm eval --compare-graph --fixture "$data" 2>/dev/null)" || rc=$?
+  assert_eq 2 "$rc" "one-sided failure"
+  assert_eq "" "$out" "no partial evaluation"
+  rc=0
+  out="$(e2e_mm eval --compare-graph --no-graph 2>/dev/null)" || rc=$?
+  assert_eq 2 "$rc" "graph option conflict"
+  printf 'missing\tquery\n' > "$data/cases.tsv"
+  rc=0
+  out="$(e2e_mm eval --fixture "$data" --compare-graph 2>/dev/null)" || rc=$?
+  assert_eq 2 "$rc" "malformed fixture"
+  assert_eq "" "$out" "malformed cases cannot produce a report"
+  assert_eq "$before" "$(cksum "$log")" "paired eval preserves caller ledger"
+}
+paired_eval_suite

@@ -36,7 +36,9 @@ if [ -f "$MM_SOURCE/install/lib/release.sh" ]; then
 fi
 
 # Source runtime config (vault path) so it applies to every caller.
-[ -f "$MM_SOURCE/env.sh" ] && . "$MM_SOURCE/env.sh"
+if [ "${1:-}" != bench ] && [ -f "$MM_SOURCE/env.sh" ]; then
+  . "$MM_SOURCE/env.sh"
+fi
 
 MM_VAULT="${AGENT_MEMO_VAULT:-$HOME/.agent-memo-vault}"
 
@@ -292,7 +294,10 @@ Retrieve:
   For an explicit follow-up, add --trace T.B --after-miss T.A to recall,
   search, new or append. Both IDs must share a task and differ in attempt.
   ledger:rotate [--keep N]      trim ledger.log (default keep 5000 lines)
-  eval [--fixture dir] [--limit N] [--no-graph]
+  observe [--compare previous] [--group-by agent|origin] [--json]
+                                read ledger windows without a snapshot
+  bench --size 100|500|1000     measure isolated CLI recalls
+  eval [--fixture dir] [--limit N] [--no-graph|--compare-graph]
                                 recall hit@k gate on fixture cases
 
 Graph:
@@ -326,7 +331,7 @@ main() {
       if [ "${1:-}" = --json ]; then MM_JSON=1; shift; fi ;;
   esac
   case "$sub" in
-    version|--version|check-update|upgrade|preflight|doctor|help|-h|--help|eval) ;;
+    version|--version|check-update|upgrade|preflight|doctor|help|-h|--help|eval|observe|bench) ;;
     links|backlinks|orphans|unresolved|health|stats|suggest)
       mm_path_start "$sub"
       mm_rel_prepare ;;
@@ -361,6 +366,8 @@ main() {
     health|stats) mm_obs_health ;;
     misses)       mm_obs_misses "$@" ;;
     ledger:rotate) mm_obs_rotate "$@" ;;
+    observe)      . "$MM_ROOT/lib/observe.sh" && mm_observe "$@" ;;
+    bench)        . "$MM_ROOT/lib/bench.sh" && mm_bench "$@" ;;
     eval)         mm_eval_run "$@" ;;
     tags)         mmfs_tags ;;
     tag)          mmfs_tag "${1:-}" ;;

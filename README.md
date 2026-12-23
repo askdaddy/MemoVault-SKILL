@@ -34,6 +34,9 @@ are optional.
 - **Capture / edit:** `new`, `append`, `prepend`, `read`, `distill`; `daily` (legacy)
 - **Retrieve:** ranked `recall` (token-OR FTS + one-hop graph RRF; skips domain MOCs), filtered `search`,
   `tags` / `by-tag`, `by-heat`, `dedupe`, `eval`
+- Use `observe --compare previous` for a read-only comparison of adjacent
+  168-hour windows. See [measurement methods](docs/DEVELOPMENT.md#measuring-recall)
+  for paired graph evaluation and isolated CLI benchmarks.
 - **Observability:** `cite`, `feedback`, `suggest`, `health`/`stats` (inventory + efficacy: `summary=`, token-n rates, `use_rate`, prev-window / `delta_*`, `low_use`)
 - **Graph:** `backlinks`, `links`, `orphans`, `unresolved`
 - **Organize:** `move`, `rename` (link-safe), `promote`, `supersede`, `moc`

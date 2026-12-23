@@ -22,6 +22,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
   a note by filesystem order.
 - Record optional caller, helper version, graph mode and ranked candidate
   origins in the existing recall event. Report exposure and use by position.
+- Compare adjacent rolling windows with read-only `observe`. Group by
+  caller or candidate origin and export an aggregate JSON report.
+- Pair graph-on and graph-off recall with `eval --compare-graph`. Measure
+  cold CLI process latency on synthetic rings with `bench`.
 
 ### Changed
 

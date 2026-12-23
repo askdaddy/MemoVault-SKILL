@@ -150,3 +150,57 @@ concurrent edits, partial installation, blocked rollback and interruption
 with disposable PATH wrappers. Never use a live vault for fault injection.
 Keep link parsing in `relations.awk` and rendering in `rewrite.awk`.
 See [recovery instructions](../SKILL.md#recovering-a-failed-move-or-rename).
+
+## Measuring recall
+
+Run reports against the intended local ledger only. For repeatable examples
+use an isolated HOME and a temporary `AGENT_MEMO_VAULT`. A configured
+`env.sh` can override the vault for normal commands. Confirm with preflight.
+The benchmark ignores that file and stages its own runtime without it.
+
+```bash
+MM=./scripts/memovault.sh
+"$MM" observe --compare previous --group-by agent --json
+"$MM" observe --group-by origin
+"$MM" eval --limit 5
+"$MM" eval --no-graph --limit 5
+"$MM" eval --compare-graph --limit 5
+for size in 100 500 1000; do
+  "$MM" bench --size "$size" || break
+done
+```
+
+The first two commands inspect recorded usage. Verify coverage, visible
+extent and both denominators before discussing changes. Do not start
+collection or publish sensitive ledger rows. Historical health snapshots
+are separate. For the adjacent-window contract see the
+[architecture](ARCHITECTURE.md#read-only-observation).
+
+The remaining commands use synthetic inputs. Compare both modes with the
+same cases and limit. Paired output gives each ID and the two hit/rank
+pairs. Rank zero means no positive match within the limit. Top 1 and Top 5
+retain their own scoring depths. Compare gains, losses, changes among
+shared hits, misses on both sides and negative-case false returns. Inspect
+`distinct_gained` as well as `gained`. Equal queries with the same uniquely
+resolved target path count once. Ambiguous targets stay unresolved. In the
+20-case fixture c2 and graph1 both gain rank 2 for one distinct scenario.
+Extra cross-domain, rank-loss and false-return tests have a separate
+denominator in `scripts/e2e/suites/23-paired.sh`.
+
+Require all paired IDs and `complete=1`. Exit 0 alone is insufficient on a
+helper that ignores the option. The graph-on positive gate remains 80%.
+Exit 1 means the graph-on side missed that gate with complete results.
+Exit 2 signals invalid options, unusable cases or execution failure.
+`--compare-graph` conflicts with `--no-graph`. Use `--fixture DIR` for
+another fixture with `brain/` and a three-column `cases.tsv`.
+
+Bench creates a temporary directed ring. For each seed count (zero or one)
+and graph mode it warms up once and times 20 new helper processes at limit
+5, alternating mode order. The wall clock includes startup, relation
+preparation when enabled, ranking and normal CLI output. It excludes
+fixture creation, validation and reporting. Each row names platform,
+backend, size, scenario, graph, warmups, successful samples and failures.
+P50 and P95 are the nearest ranks ceil(p times N) of sorted milliseconds.
+Times are unavailable if warmup, timing or the required sample count fails.
+Never substitute zero for a failure. Compare timings only under equivalent
+local conditions. No cross-platform speed threshold is implied.

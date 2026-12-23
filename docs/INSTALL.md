@@ -72,7 +72,7 @@ For a new install, use Node.js with npx and git. Pin the repository tag and
 select the root skill to avoid installing the nested testing skill.
 
 ```bash
-npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.1' --skill memovault -g -a codex -y --no-config --no-telemetry
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.12.0' --skill memovault -g -a codex -y --no-config --no-telemetry
 npx -y skills@1.11.0 list -g -a codex
 ~/.agents/skills/memovault/scripts/memovault.sh preflight
 ```
@@ -244,7 +244,7 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" check-update
 "$MM" upgrade --dry-run
 "$MM" upgrade
-"$MM" upgrade --version 0.11.1
+"$MM" upgrade --version 0.12.0
 ```
 
 When migrating from an older installer, start in a verified checkout of

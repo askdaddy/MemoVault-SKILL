@@ -11,7 +11,7 @@ without creating a vault. See [setup and diagnostics](docs/INSTALL.md#local-diag
 | | |
 |---|---|
 | Skill name | `memovault` |
-| Version | `0.11.1` (see `VERSION`) |
+| Version | `0.12.0` (see `VERSION`) |
 | Skill source (after install) | `~/.agents/skills/memovault/` |
 | Knowledge vault | `~/.agent-memo-vault/` |
 | Vault override | `AGENT_MEMO_VAULT` |
@@ -73,7 +73,7 @@ For a **fresh global Codex install** with [skills.sh](https://skills.sh),
 follow [Upgrade](docs/INSTALL.md#8-upgrade) to preserve local settings.
 
 ```bash
-npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.1' --skill memovault -g -a codex -y --no-config --no-telemetry
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.12.0' --skill memovault -g -a codex -y --no-config --no-telemetry
 MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" version
 "$MM" preflight

@@ -1,6 +1,6 @@
 ---
 name: memovault
-version: 0.11.1
+version: 0.12.0
 description: "Share local Markdown memory across agents using Bash. Use when the user wants to capture, save, record, or sink knowledge, notes, learnings, decisions, meeting takeaways, code snippets, CLI commands, or research into their memo vault / second brain / Obsidian knowledge base; or to create, edit, link, search, classify by domain, promote by heat, distill raw notes, recall ranked context, check vault health, maintain backlinks and skill SOPs, or save reusable shell commands as snippets. Trigger phrases: 记到笔记 / 记一下 / 笔记里记一下 / 沉淀 / 沉淀一下 / 存到 vault / 存一下 / 存档 / 存到知识库 / 知识库 / 备忘录 / 双链 / 回链 / 按领域归档 / 提升热度 / 日记 / 每日笔记 / 记这个命令 / 存成 snippet / remember this / save this / save to vault / save to notes / memo it / note this / capture this / save this command / snippet this / second brain / knowledge base / daily note / backlinks / link this note."
 ---
 
@@ -56,17 +56,17 @@ is always shell, so there is nothing to force.
 "$MM" preflight
 ```
 
-Output reports: `runtime=shell`, the resolved vault path, and the search backend
-(`rg` or `grep`). The line looks like:
+The first line reports the runtime, vault path and search backend. The
+second identifies the skill directory used by this invocation.
 
 ```
 runtime=shell mode=fs vault=<path> search=rg forced=0
+source=<skill-directory>
 ```
 
-`runtime=shell` is the authoritative field. `mode=fs` and `forced=0` are
-transitional fields kept so older agent stubs that parse the legacy `mode=...`
-line do not break. They remain in 0.7.x and may be removed in a future minor
-version. There is no `cli` mode, no `obsidian` binary probe, and no GUI launch.
+`runtime=shell` identifies the runtime. The first line retains `mode=fs` and
+`forced=0` for older agent stubs. Search uses `rg` when available and falls
+back to `grep`. Use `doctor` to check access and search availability.
 
 The helper uses the same shell/filesystem implementation across hosts.
 Graph commands inspect local Markdown links and Wiki links in the current
@@ -85,7 +85,7 @@ or a verified immutable release. Stop on missing or mismatched proof.
 "$MM" check-update
 "$MM" upgrade --dry-run
 "$MM" upgrade
-"$MM" upgrade --version 0.11.1
+"$MM" upgrade --version 0.12.0
 ```
 
 Normal upgrades keep `env.sh`, `.source-origin` and agent rules, back up the

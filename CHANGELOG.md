@@ -13,6 +13,8 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
 ### Added
 
 - Share local Markdown memory across agents and check directory access
@@ -38,6 +40,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
   including references by title or alias. Existing rules stay in place.
 - Report miss coverage and count each tracked miss once as recovered,
   followed without recovery or without an observed follow-up.
+- Align the agent command inventory and architecture guide with the CLI,
+  including aliases and the two lines of `preflight` output. Pin installation
+  and upgrade examples to v0.12.0.
 
 ### Fixed
 
@@ -50,6 +55,18 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
   recall results consistently when query text resembles ledger fields.
 - Limit grep output at the source, count independent evaluation targets
   consistently and distinguish unreadable directories from unsafe paths.
+
+### Upgrade notes
+
+- Existing Markdown vaults need no migration. Use explicit paths for
+  ambiguous titles. Pause other writers during moves and renames. Keep
+  recovery files if a rollback cannot finish.
+- Older ledger rows may lack caller or origin data. Check trace coverage
+  and `hint=orphan_baseline_changed` before comparing periods. Upgrades
+  preserve existing agent rules. Refresh managed instructions separately.
+- In the 20-case fixture, graph expansion raises Top 5 from 15/17 to
+  17/17. Both gains refer to one independent target. Both modes return
+  a candidate for 1 of the 3 no-answer cases.
 
 ## [0.11.1] - 2026-12-21
 

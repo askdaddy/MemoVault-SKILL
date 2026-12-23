@@ -63,10 +63,19 @@ scripts/
   lib/path.sh          physical root and path checks
   lib/output.awk       untrusted retrieval records for --json
   lib/fs.sh            vault markdown runtime (heredoc, rg/grep, awk)
-  lib/rewrite.sh       [[wikilink]] rewriter used by rename
+  lib/relations.sh     build the per-command note catalog and graph
+  lib/relations.awk    resolve Wiki and local Markdown links with byte spans
+  lib/rewrite.sh       stage, check and recover moves and renames
+  lib/rewrite.awk      render link and title edits
   lib/classify.sh      domain/heat/MOC helpers
   lib/obs.sh           ledger, cite, feedback, suggest, health
-  lib/eval.sh          recall hit@k fixture gate
+  lib/access.awk       match reads and citations to note identities
+  lib/trace.awk        attribute hits, misses and candidate exposures
+  lib/observe.sh       read-only ledger reports
+  lib/window.awk       select UTC ledger windows
+  lib/report.awk       aggregate text and JSON output
+  lib/eval.sh          recall hit@k and paired graph evaluations
+  lib/bench.sh         isolated CLI latency measurements
   lib/snip.sh          CLI snippet library (kind: snippet)
 install/
   install.sh           installer: --agent <x> | --all | --register-vault | --upgrade
@@ -82,25 +91,35 @@ VERSION
 
 ## 4. How the skill works (summary)
 
-The helper `scripts/memovault.sh` exposes subcommands to the agent. There is a
-single shell/filesystem runtime: vault reads and writes go through
-`scripts/lib/fs.sh`; `rename` rewrites `[[wikilinks]]` via `scripts/lib/rewrite.sh`;
-ledger / `health` / `suggest` live in `scripts/lib/obs.sh`; CLI snippets live
-in `scripts/lib/snip.sh`. There is no `cli`
-mode, no Obsidian binary probe, and no GUI launch. `MM_FORCE_FS` is accepted
-for backward compatibility but ignored (the runtime is always shell).
+The helper `scripts/memovault.sh` reads local Markdown directly through a
+single shell runtime. It never probes or launches Obsidian. `MM_FORCE_FS` is
+accepted for compatibility and ignored. Both `move` and `rename` stage and
+verify edits to supported Wiki and local Markdown links. If a command reports
+`recovery required`, pause writers and follow the recovery steps in `SKILL.md`.
 
-Full surface: `version`, `check-update`, `preflight`, `doctor`, `upgrade`, `new`, `append`, `prepend`, `read`,
-`distill`, `daily`, `search`, `recall`, `cite`, `feedback`, `dedupe`, `suggest`,
-`tags`, `by-tag`, `backlinks`, `links`, `orphans`, `unresolved`, `move`,
-`rename`, `promote`, `supersede`, `moc`, `by-heat`, `health`, `stats`, `eval`,
-`ledger:rotate`, `snip` (alias `snippet`).
+### Command inventory
+
+| Purpose | Top-level commands and aliases |
+|---|---|
+| Help and setup | `help` (`-h`, `--help`), `version` (`--version`), `check-update`, `upgrade`, `preflight`, `doctor` |
+| Capture and edit | `new`, `append`, `prepend`, `distill`, `supersede`, `daily`, `daily:append` |
+| Retrieve and reuse | `search`, `recall`, `read`, `cite`, `feedback`, `dedupe`, `suggest`, `snip` (`snippet`) |
+| Classify and organize | `tags`, `tag` (`by-tag`), `by-heat`, `promote`, `moc`, `move`, `rename` |
+| Inspect links | `links`, `backlinks`, `orphans`, `unresolved` |
+| Observe and evaluate | `health` (`stats`), `misses`, `observe`, `eval`, `bench`, `ledger:rotate` |
+
+### Runtime behavior
 
 `recall` accepts flags before or after the query (`recall --limit 5 "tokens"`);
 a missing query is an error so `--limit` cannot be logged as `q=`.
 
-`health` prints L0 vault counts plus L1/L2 ledger proxies (inventory and
-efficacy). Prefer `summary=`, `recall_hit_rate`, token-n hit rates,
+Use `observe --compare previous` for a read-only comparison of adjacent
+168-hour ledger windows. Keep the query details from `misses` private.
+Use `eval --compare-graph` for paired fixture scores and `bench` for
+synthetic latency measurements.
+
+`health` and `stats` scan the vault, summarize ledger activity and record
+a health snapshot. Prefer `summary=`, `recall_hit_rate`, token-n hit rates,
 `use_rate`, `cite_7d`, `read_7d`, `recall_hit_rate_prev7d`, `delta_*`,
 `recapture_new_dup`, `kind_other_pct`, `wide_query_7d`, `moc_count`,
 `kind_snippet`, and the
@@ -109,15 +128,16 @@ hints `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
 `cite_rate` and `recapture_dup` remain with their original formulas (deprecated).
 Stable upgrades preserve agent configuration. Use `--refresh-protocol --agent codex --dry-run` to preview a separate managed block update.
 
-`preflight` prints a single machine readable line:
+`preflight` prints the runtime configuration followed by the skill source.
+Use `doctor` to check directory access and search availability offline.
 
 ```
 runtime=shell mode=fs vault=<path> search=rg|grep forced=0
+source=<skill-directory>
 ```
 
-`mode=fs` and `forced=0` are transitional fields kept so older agent stubs that
-parse the legacy line do not break; `runtime=shell` is the authoritative field.
-They remain in 0.7.x and may be removed in a future minor version.
+`runtime=shell` identifies the runtime. The first line retains `mode=fs` and
+`forced=0` for older agent stubs.
 
 See `SKILL.md` for the agent facing contract and `docs/ARCHITECTURE.md` for internals.
 

@@ -78,10 +78,9 @@ runtime=shell mode=fs vault=/Users/me/.agent-memo-vault search=rg forced=0
 source=/Users/me/.agents/skills/memovault
 ```
 
-`runtime=shell` is the authoritative field. `mode=fs` and `forced=0` are
-transitional fields kept so older agent stubs that parse the legacy `mode=...`
-line do not break. They remain in 0.7.x and may be removed in a future minor
-version. `search` is `rg` if `command -v rg` succeeds, otherwise `grep`. There is
+`runtime=shell` identifies the runtime. The first line retains `mode=fs` and
+`forced=0` for older agent stubs. `search` is `rg` if `command -v rg` succeeds,
+otherwise `grep`. Use `doctor` to verify search availability. There is
 no `bin=` or `app=` field anymore: the helper does not locate or probe Obsidian.
 
 Only `MEMOVAULT_DEV_REPO` enables an offline hint for a newer local version.
@@ -89,22 +88,22 @@ Preflight never queries GitHub.
 
 ## 5. Operation mapping
 
-Dispatch is the `main()` case in `scripts/memovault.sh`. Vault CRUD and
-graph/search live in `scripts/lib/fs.sh`, relocation in `lib/rewrite.sh`,
-ledger/health/suggest in `lib/obs.sh`, `eval` in `lib/eval.sh`, and CLI
-snippets in `lib/snip.sh`. There is
-no second runtime column; the table is single-track.
+The `main()` function in `scripts/memovault.sh` dispatches commands to
+modules in `scripts/lib/`. Graph queries and relocation share the same
+relation scanner. Ledger reports share the same trace attribution rules.
 
 | Subcommand | Implementation |
 |---|---|
+| `help` / `-h` / `--help` | print usage, also shown when invoked without arguments |
 | `preflight` | print `runtime=shell` line + source; optional update hint |
-| `version` | read the local `VERSION` |
+| `doctor` | check directory access and search availability without writes |
+| `version` / `--version` | read the local `VERSION` |
 | `check-update` | resolve the latest stable Release and tag |
 | `upgrade` | exec `install.sh --upgrade` |
 | `new` | heredoc write with frontmatter under `brain/<domain>/` |
 | `append` | `cat >>` after the last line |
 | `prepend` | insert after frontmatter via awk |
-| `read` | `cat` |
+| `read` | resolve a note, return its content and record access |
 | `distill` | `new` atom/scenario + `sources` + raw pointer |
 | `daily` / `daily:append` | legacy `daily/YYYY-MM-DD.md` (not agent L0) |
 | `search` | `rg`/`grep` under `brain/`; excludes `kind:raw`, `kind:snippet`, and superseded by default; `--include-snippet` or `--kind snippet` includes snippets; ledger `event=search` on the public subcommand only (`dedupe` internal retrieval is not logged) |
@@ -113,8 +112,11 @@ no second runtime column; the table is single-track.
 | `cite` / `feedback` | append ledger events |
 | `dedupe` | title-normalization near-duplicate candidates |
 | `suggest` | promote/dedupe suggestions from ledger + light vault scan |
-| `eval` | read-only fixture evaluation with hit@k, Top 1/Top 5, and no-answer false returns |
-| `health` / `stats` | L0 vault scan + L1/L2 ledger proxies |
+| `eval` | score fixture recall and false returns, optionally pair graph modes with `--compare-graph` |
+| `bench` | measure fresh CLI processes against a synthetic ring of notes |
+| `health` / `stats` | scan the vault, summarize ledger activity and record a snapshot |
+| `misses` | rank missed queries locally, including sensitive query details |
+| `observe` | read aggregate ledger windows as text or JSON without updating snapshots |
 | `ledger:rotate` | trim ledger.log |
 | `tags` / `tag` / `by-tag` | scan `^tags:` lines |
 | `by-heat` | scan `^heat:` lines, group by tier |

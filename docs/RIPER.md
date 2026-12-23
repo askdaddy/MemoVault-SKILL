@@ -1398,3 +1398,21 @@ the lookup key before reading it. Test membership before assigning.
 A second byte check exposed a YAML title comment outside the supported
 scalar syntax. Stop before overwriting it and verify the unchanged tree.
 The acceptance thresholds and fixture remain unchanged.
+
+## 2026-12-23 - Prepare v0.12.0
+
+- Research verified the v0.11.1 release identity and the integrated
+  Markdown, graph and observability changes at `6516d28`. The command
+  inventory omitted nine accepted spellings.
+- Innovate kept release preparation in a separate documentation and
+  metadata PR so the tested runtime and evaluation fixtures stay intact.
+- Plan approved a minor release with a complete command inventory,
+  consistent installation examples and fresh tests on the final main SHA.
+- Execute synchronized version fields and tag references, updated the
+  three explicit upgrade examples and documented the CLI and its aliases.
+- Review passed the release metadata check. Both command tables match all
+  44 dispatch spellings. Ordinary and paired results for the 20 cases
+  match the integrated baseline byte for byte. After merge, gate publication
+  on the official verifier and isolated joint checks, including unprivileged
+  permission tests, paired evaluation, mixed ledgers and measured latency.
+  Record the tested SHA in the Release and verify its signed subject.

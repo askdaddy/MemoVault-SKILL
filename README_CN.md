@@ -10,7 +10,7 @@ Obsidian 仅用于可选的浏览。为每个 Agent 设置相同的 `AGENT_MEMO_
 | | |
 |---|---|
 | Skill 名 | `memovault` |
-| 版本 | `0.11.1`（见 `VERSION`） |
+| 版本 | `0.12.0`（见 `VERSION`） |
 | 安装后 skill 源 | `~/.agents/skills/memovault/` |
 | 知识库 vault | `~/.agent-memo-vault/` |
 | Vault 覆盖变量 | `AGENT_MEMO_VAULT` |
@@ -61,7 +61,7 @@ Windows 仅通过 WSL2 支持。装好 WSL2 后，在 WSL shell 里跑同一套 
 已有安装请按[升级说明](docs/INSTALL.md#8-upgrade)操作，以保留本机配置。
 
 ```bash
-npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.11.1' --skill memovault -g -a codex -y --no-config --no-telemetry
+npx -y skills@1.11.0 add 'askdaddy/MemoVault-SKILL#v0.12.0' --skill memovault -g -a codex -y --no-config --no-telemetry
 MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" version
 "$MM" preflight
@@ -69,7 +69,7 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 "$MM" upgrade --dry-run
 ```
 
-确认后运行 `"$MM" upgrade` 升级到最新稳定版，或用 `--version 0.11.1` 指定版本。
+确认后运行 `"$MM" upgrade` 升级到最新稳定版，或用 `--version 0.12.0` 指定版本。
 维护者见[发版流程](docs/RELEASE.md)。需要初始化笔记库和注入规则时，可使用原生安装器。
 
 ```bash

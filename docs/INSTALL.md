@@ -118,8 +118,8 @@ Run from the verified repository root.
 # Use a non default vault location
 ./install/install.sh --agent claude --vault ~/MyVault
 
-# Embed the full SKILL.md instead of a pointer stub
-./install/install.sh --agent cline --inline
+# Embed the full SKILL.md for Claude only
+./install/install.sh --agent claude --inline
 ```
 
 Flags:
@@ -134,13 +134,15 @@ Flags:
 - `--all`: inject into every agent in `targets.sh`.
 - `--vault <path>`: override the vault path (and `AGENT_MEMO_VAULT`).
 - `--source <path>`: override the skill source dir.
-- `--inline`: embed the full `SKILL.md` in each adapter instead of a pointer.
+- `--inline` embeds the full `SKILL.md` for Claude only.
 - `--force`: overwrite existing files.
 - `--force-fs`: deprecated. Accepted for backward compatibility but is a no-op:
   the runtime is always shell, so there is nothing to force. Prints a warning.
 - `--dry-run`: print actions only.
 - `--verify`: read-only check of skill source, vault scaffold, and always-on
   agent injections. Optional `--agent` to limit scope. Exit 1 on failure.
+- `--check-protocol` compares installed instructions offline. See
+  [Verify](#7-verify) for the separate read-only mode and return codes.
 - `--stdout`: print the rendered body for one agent (for UI-only targets such as
   Trae global AI Rules) instead of writing a file; requires `--agent <name>`.
 
@@ -184,14 +186,14 @@ Default install locations (personal/global). Override per agent by editing
 | gemini | agents | append block to `~/.gemini/GEMINI.md` |
 | cline | rules | `~/.cline/rules/memovault.md` |
 | cursor | rules | `~/.cursor/rules/memovault.mdc` |
-| trae | native / stdout | `~/.agents/skills/memovault/` (skills dir, if enabled) or paste `install.sh --agent trae --stdout` into Trae Settings -> AI Rules |
-| copilot | rules | `~/.config/github-copilot/instructions.md` (append block) |
+| trae | native | `~/.agents/skills/memovault/` (skills dir, if enabled) or paste `install.sh --agent trae --stdout` into Trae Settings -> AI Rules |
+| copilot | agents | `~/.config/github-copilot/instructions.md` (append block) |
 
 - The canonical skill home is `~/.agents/skills/memovault/` (self-contained:
   SKILL.md + scripts + templates + docs). `pi` and `trae` are `native`: they read
   this folder directly, so `--agent pi` / `--agent trae` just (re)install the
-  source here. Every other agent gets a pointer stub/rules block that references
-  this folder.
+  source here. Other agents normally get a pointer or rules block. Claude
+  can also receive a full copy with `--inline`.
 - `cline`, `crush`, `copilot` global paths vary by version. The installer creates
   missing parent directories. If your tool reads a different path, set it in
   `targets.sh` and re-run.
@@ -203,32 +205,85 @@ Default install locations (personal/global). Override per agent by editing
 
 ## 7. Verify
 
-Seeing `~/.agents/skills/memovault/` on disk is not enough for always-on
-recall/capture. Cursor, Claude, and most other agents need their adapter
-injection (rules / skill stub / AGENTS.md block). Check that first:
+### Installation structure
 
 ```bash
-./install/install.sh --verify
-./install/install.sh --verify --agent cursor   # one agent
-```
-
-`--verify` exits non-zero if the skill source, vault scaffold, or any checked
-agent's Memory protocol injection is missing. Fix with:
-
-```bash
-./install/install.sh --all --force
-```
-
-Then smoke-test the helper:
-
-```bash
+./install/install.sh --verify --agent cursor
 ~/.agents/skills/memovault/scripts/memovault.sh preflight
-~/.agents/skills/memovault/scripts/memovault.sh new engineering "Test Note" --body "hello"
-~/.agents/skills/memovault/scripts/memovault.sh read "Test Note"
-~/.agents/skills/memovault/scripts/memovault.sh search "hello"
+~/.agents/skills/memovault/scripts/memovault.sh doctor
 ```
 
-Restart your agent after injection so it reloads skills/rules.
+`--verify` checks the source, executable helper, vault scaffold and required
+injection. Omit `--agent cursor` to include all targets. Missing required
+items return 1. Investigate each failure before changing anything. Older
+instructions can pass this structural check.
+
+### Installed protocol revisions
+
+Use a verified installer with `--check-protocol` in its help. This installer
+option requires `sha256sum` or `shasum` and runs offline without Git
+history, vault access or writes. It never runs the inspected helper or
+sources its `env.sh`. The helper has no protocol check subcommand.
+
+```bash
+./install/install.sh --check-protocol --agent codex
+./install/install.sh --check-protocol --all
+./install/install.sh --check-protocol --source "$HOME/.agents/skills/memovault"
+```
+
+The syntax is `--check-protocol [--source DIR] [--agent NAME | --all]`.
+Omitting the selector checks all ten targets in `install/targets.sh` order,
+including agents you may never have configured. Use a single name to check
+only that client. Supply each option once and run other modes separately.
+Keep `--check-protocol` in the command. By itself, `--all` installs adapters.
+
+`--source` overrides `MEMOVAULT_SOURCE`, which defaults to
+`~/.agents/skills/memovault`. The installer and inspected source must agree
+on skill version and protocol reference files. Different directories are
+fine. The comparison uses the configured vault default literally and
+ignores a temporary `AGENT_MEMO_VAULT` override.
+
+Each target gets one line. This example shows a match against v0.12.0
+templates in a checkout with the check enabled.
+
+```text
+agent=codex kind=agents skill_version=0.12.0 expected=r4 detected=r4 status=current reason=exact next=none runtime=unverified
+```
+
+`expected` and `detected` are protocol revisions. `unknown` means there is
+no reliable match and `na` means no separate protocol applies. Changing
+only the skill version leaves standard adapter revisions unchanged.
+
+| Exit | Status | Evidence and next step |
+|---|---|---|
+| 0 | `current` | Exact current rendering. No file change needed (`none`). |
+| 0 | `inline_current` | Claude's entire file matches the installed `SKILL.md`. |
+| 0 | `native` | Pi or Trae has a shared source and executable helper. Check client discovery (`check_client`). |
+| 1 | `stale` | Exact match for a known older rendering. Preview a managed block (`preview_refresh`) or standalone file (`preview_stdout`) locally. |
+| 1 | `drift` | Unrecognized bytes, including possible edits, path changes or an unmatched inline copy. Review manually (`review`). |
+| 1 | `missing` | File absent or both block markers missing. Confirm the intended installation (`check_install`). |
+| 1 | `invalid` | Incomplete, repeated, damaged or reversed markers. Back up and repair boundaries manually (`repair`). |
+| 2 | `unsafe`, `unreadable`, `unavailable` | Inspect path safety, permissions, dependencies or comparison errors (`inspect`). Stop before changing files. |
+
+The highest code wins across targets. Global errors also return 2.
+Check the options for `invalid_arguments` and source access for
+`source_unavailable`. For `source_mismatch`, use the matching verified
+installer. For `catalog_invalid`, check package integrity before retrying.
+These failures cannot establish that an agent is outdated.
+
+- The five `agents` targets compare only the bytes inside one ordered
+  pair of standalone `<!-- begin memovault -->` and `<!-- end memovault -->`
+  lines. Surrounding instructions remain outside the comparison.
+- Claude pointers, Cline rules and Cursor rules compare the entire file,
+  including headers, line endings and the final newline. Claude's pointer
+  version field alone carries no revision evidence. Existing unmarked
+  standard v0.12.0 instructions can match r4 without migration.
+- Every result has `runtime=unverified`. Open a fresh client session and
+  confirm which rules actually loaded. A disk match alone cannot establish
+  recall, tracing or use of a note.
+
+See [Refresh embedded instructions](#refresh-embedded-instructions) for
+local previews, approval and rollback.
 
 ## 8. Upgrade
 
@@ -279,19 +334,22 @@ tree with a git archive of the verified commit before invoking the new helper.
 
 ### Refresh embedded instructions
 
-After installing a JSON-capable helper, preview an existing managed block
-and get approval before updating it. For example, from the installed skill:
+Stable upgrades preserve existing client rules. Review previews locally
+because they may include private paths and surrounding instructions.
+For a single existing `agents` block such as Codex or Copilot, use the
+installed JSON-capable helper and its matching installer. For example,
+from the installed skill directory run
 
 ```bash
 ./install/install.sh --refresh-protocol --agent codex --dry-run
-./install/install.sh --refresh-protocol --agent codex
 ```
 
-This operation supports a single `agents` target. It refuses ambiguous
-markers, backs up the original and leaves bytes outside the block alone.
-No source, vault, or other agent is updated. For a rules-only or standalone
-target, use `--stdout --agent <name>` to review the protocol separately.
-A stable upgrade does not automatically change existing agent rules.
+For a standalone file, preview the standard adapter separately with
+`./install/install.sh --stdout --agent cursor` (or `cline` or `claude`).
+The display includes a trailer. Never redirect the whole preview into
+a rules file. Compare Claude inline copies with the installed `SKILL.md`.
+Back up the entire original file before any approved manual edit.
+Pi and Trae use native discovery and have no managed block to refresh.
 
 Check that the preview includes `recall --json` with `--trace T.A`,
 reuse of the returned path for reads and citations, and direct parents
@@ -300,6 +358,18 @@ identifier and distinct attempts. An old managed block can still retrieve
 notes while reporting zero attribution coverage. Check the active host
 rules separately from the installed version. Keep existing rules unchanged
 until a separate refresh is authorized.
+
+After approval, run `./install/install.sh --refresh-protocol --agent codex`
+for the reviewed Codex block only. A change saves the original beside the
+file and prints `backup=...`. Keep that copy and verify that everything
+outside the markers, the skill configuration and other agents stayed
+unchanged. Recheck the selected target and test in a fresh session.
+
+To roll back, pause other writers and compare the current file with the
+backup. If nothing else changed, restore the original file and permissions
+from that backup. If later edits exist, merge the saved instructions back
+without discarding those edits. Recheck the target and reopen the client.
+Restoring a known older block should restore its previous `stale` result.
 
 ## 9. Uninstall
 

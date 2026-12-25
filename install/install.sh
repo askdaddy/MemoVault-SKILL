@@ -9,6 +9,20 @@ mm_die() { printf 'install: %s\n' "$*" >&2; exit 1; }
 mm_log() { printf 'install: %s\n' "$*" >&2; }
 mm_note() { printf '%s\n' "$*"; }
 
+# Select the isolated read-only parser before help, option values or any
+# installer action can consume the flag. Never expose local diagnostics.
+CHECK_PROTOCOL=0
+for arg in "$@"; do
+  case "$arg" in
+    --check-protocol|--check-protocol=*) CHECK_PROTOCOL=1; exec 2>/dev/null; break ;;
+  esac
+done
+
+mm_protocol_error() {
+  printf 'status=unavailable reason=%s next=inspect runtime=unverified\n' "$1"
+  exit 2
+}
+
 # True if $1 looks like a complete MemoVault-SKILL checkout.
 mm_is_full_tree() {
   local r="${1:-}"
@@ -32,7 +46,16 @@ fi
 unset _mm_src
 
 # A partial installer cannot verify its own provenance or dependency tree.
-mm_is_full_tree "$ROOT" || mm_die "use a verified checkout or a pinned skills.sh installation"
+if [ "$CHECK_PROTOCOL" = 1 ]; then
+  [ -n "$ROOT" ] && [ -n "${HOME:-}" ] || mm_protocol_error source_unavailable
+  [ -d "$HERE/lib" ] && [ ! -L "$HERE/lib" ] || mm_protocol_error catalog_invalid
+  for module in targets.sh lib/resolve.sh lib/catalog.sh lib/protocol.sh; do
+    [ -f "$HERE/$module" ] && [ ! -L "$HERE/$module" ] && [ -r "$HERE/$module" ] ||
+      mm_protocol_error catalog_invalid
+  done
+else
+  mm_is_full_tree "$ROOT" || mm_die "use a verified checkout or a pinned skills.sh installation"
+fi
 
 . "$HERE/targets.sh"
 # Shared resolve helpers (version pick, env vault parse). Re-defines mm_is_full_tree.
@@ -68,6 +91,7 @@ Usage:
              [--source-only] [--register-vault] [--inline] [--verify]
              [--upgrade [--version X.Y.Z]]
              [--agent <name> ... | --all]
+  install.sh --check-protocol [--source <dir>] [--agent <name> | --all]
 
   With no flags, defaults to --all (install source + inject every supported
   agent). Run from a verified checkout or installed tree.
@@ -83,16 +107,23 @@ Options:
   --all              inject into every supported agent (default when no flags)
   --refresh-protocol update one existing managed agents block only
                      (use --agent <name> and preview with --dry-run)
-  --inline           embed the full SKILL.md instead of a pointer stub
+  --inline           embed the full SKILL.md for Claude only
   --force            overwrite existing stubs, reinstall, or allow a pinned downgrade
   --force-fs         deprecated: ignored (runtime is always shell). Kept for
                      backward-compatible install scripts; prints a warning.
   --dry-run          print actions without writing
   --stdout           print the rendered body for an agent (for UI-only targets
                      such as Trae global AI Rules); requires --agent <name>
-  --verify           check source, vault, and always-on injection status
+  --verify           check source, vault and injection structure only
                      (no writes). Optional --agent to limit which agents to check;
                      default checks every supported agent. Exit 1 if any check fails.
+  --check-protocol   compare installed protocols offline (all by default)
+                     Exit 0 for current, inline_current or native, 1 for
+                     stale, drift, missing or invalid, 2 for errors.
+                     Static results never verify client loading.
+                     Preview stale managed blocks with --refresh-protocol
+                     --agent NAME --dry-run, standalone files with
+                     --stdout --agent NAME. Review drift manually.
   --upgrade          install the latest stable GitHub Release, keeping configuration
   --version X.Y.Z    select a published release with --upgrade
   --no-pull          offline mode using complete local trees (also MEMOVAULT_DEV_REPO)
@@ -214,7 +245,7 @@ mm_compose() {
   local adapter="$1"
   mm_render "$adapter" || return 1
   printf '\n'
-  mm_render "_protocol.md"
+  mm_render "${2:-_protocol.md}"
 }
 
 mm_inject_one() {
@@ -274,6 +305,22 @@ mm_inject_one() {
   } >> "$path"
 }
 
+# Share exact marker rules with refresh. The diagnostic also reports
+# damaged lookalikes and distinguishes a missing pair from a broken one.
+mm_protocol_bounds() {
+  LC_ALL=C awk -v strict="$2" '
+    /^<!-- begin memovault -->$/ {b=NR; nb++; next}
+    /^<!-- end memovault -->$/ {e=NR; ne++; next}
+    strict && tolower($0) ~ /<!--[[:space:]]*(begin|end)[[:space:]]+memovault([[:space:]]|--|$)/ {bad=1}
+    END {
+      if (!bad && nb==1 && ne==1 && b<e) print b, e
+      else if (!strict) exit 1
+      else if (!bad && !nb && !ne) print "missing"
+      else print "invalid"
+    }
+  ' "$1"
+}
+
 # Replace only the interior of one unambiguous existing managed block.
 # The preview and replacement use the same staged bytes. No source sync,
 # scaffolding or adapter discovery is performed by this operation.
@@ -288,11 +335,7 @@ mm_refresh_protocol() (
   [ -f "$path" ] && [ ! -L "$path" ] || mm_die "expected a regular agent file"
   [ -x "$HELPER" ] && [ -f "$SOURCE/scripts/lib/output.awk" ] ||
     mm_die "install the JSON-capable helper first"
-  bounds="$(awk '
-    /^<!-- begin memovault -->$/ {b=NR; nb++}
-    /^<!-- end memovault -->$/ {e=NR; ne++}
-    END {if (nb!=1 || ne!=1 || b>=e) exit 1; print b, e}
-  ' "$path")" || mm_die "missing, duplicate or unordered managed markers"
+  bounds="$(mm_protocol_bounds "$path" 0)" || mm_die "missing, duplicate or unordered managed markers"
   umask 077
   tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/memovault-protocol.XXXXXX")" || exit 1
   trap 'rm -rf "$tmpdir"' EXIT
@@ -508,6 +551,7 @@ mm_local_upgrade() {
     esac
   fi
 
+  mm_validate_protocol_package "$dev" || mm_die "invalid protocol package"
   ROOT="$dev"
   HELPER="$SOURCE/scripts/memovault.sh"
   FORCE=1
@@ -531,6 +575,12 @@ mm_local_upgrade() {
 }
 
 # --- arg parsing -----------------------------------------------------------
+
+if [ "$CHECK_PROTOCOL" = 1 ]; then
+  . "$HERE/lib/catalog.sh" && . "$HERE/lib/protocol.sh" || mm_protocol_error catalog_invalid
+  mm_check_protocol "$@"
+  exit $?
+fi
 
 NO_PULL=0
 REQUESTED=""
@@ -597,6 +647,7 @@ fi
 
 # Offline development is explicit. Release upgrades keep the current adapters.
 if [ "$DO_UPGRADE" = 1 ]; then
+  . "$HERE/lib/catalog.sh" || exit 1
   if [ "$NO_PULL" = 1 ] || [ -n "${MEMOVAULT_DEV_REPO:-}" ]; then
     [ -z "$REQUESTED" ] || mm_die "release pins cannot be mixed with a local source"
     mm_local_upgrade

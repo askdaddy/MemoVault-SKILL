@@ -4,13 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . install/lib/resolve.sh
 . install/lib/release.sh
+. install/targets.sh
+. install/lib/catalog.sh
 mm_log() { printf 'release: %s\n' "$*" >&2; }
 fail() { mm_log "$*"; exit 1; }
+mode="${1:-check}"
+mm_protocol_catalog "$PWD" >/dev/null || {
+  [ "$?" != 2 ] || fail "protocol check requires sha256sum or shasum"
+  fail "invalid protocol catalog"
+}
+if [ "$mode" = check-protocol ]; then
+  [ "$#" = 1 ] || fail "unexpected argument"
+  echo "protocol_catalog=ok"
+  exit 0
+fi
 version="$(cat VERSION)"
 mm_valid_version "$version" && [ "$(wc -l < VERSION | tr -d ' ')" = 1 ] ||
   fail "expected one MAJOR.MINOR.PATCH line in VERSION"
 tag="v$version"
-mode="${1:-check}"
 sha="${2:-}"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/memovault-release.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
@@ -148,7 +159,7 @@ publish() {
 case "$mode" in
   sync|check) [ "$#" -le 1 ] || fail "unexpected argument" ;;
   verify|publish) [ "$#" = 2 ] || fail "expected full main SHA" ;;
-  *) fail "usage: scripts/release.sh sync|check|verify SHA|publish SHA" ;;
+  *) fail "usage: scripts/release.sh sync|check|check-protocol|verify SHA|publish SHA" ;;
 esac
 metadata
 if [ "$mode" = sync ]; then exit 0; fi

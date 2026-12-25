@@ -76,7 +76,7 @@ MM="$HOME/.agents/skills/memovault/scripts/memovault.sh"
 # 从已验证的仓库副本安装，无参数时注入全部支持的 Agent
 ./install/install.sh
 ./install/install.sh --register-vault   # 可选：把 vault 注册进 Obsidian 仅供浏览
-./install/install.sh --verify           # 只读健康检查
+./install/install.sh --verify           # 只读检查安装结构
 ```
 
 常用变体：
@@ -126,7 +126,29 @@ Agent 侧契约以 `SKILL.md` 为准。
 5. **健康度 / 功效**：适时 `health`。先读 `summary=`。优先响应
    `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
    `high_kind_other`；`cite_rate` 已 deprecated。
-   不静默改库。如需更新内嵌协议，单独运行对应 agent 的安装命令。
+   不静默改库。
+
+### 检查已安装的 Agent 协议
+
+升级技能会保留 Agent 规则。`--verify` 只检查安装结构，旧协议也可能通过。
+请使用与已安装技能版本一致、经核验的副本，确认安装器 `--help` 列出
+`--check-protocol` 后，离线比对磁盘上的规则与随包模板。
+
+```bash
+./install/install.sh --check-protocol --agent codex
+./install/install.sh --check-protocol --all
+```
+
+省略选择参数时检查全部 10 个目标。只使用一个 Agent 时建议指定名称。
+请保留 `--check-protocol`，单独运行 `--all` 会安装适配器。
+
+- 退出码 0 表示协议匹配（`current`）、Claude 内联副本匹配（`inline_current`）或 Pi、Trae 共享源可用（`native`）。
+- 退出码 1 表示已知旧版（`stale`）、未识别的差异（`drift`）、缺失（`missing`）或受管块标记损坏（`invalid`）。
+- 退出码 2 表示输入不安全、无法读取或比对、参数有误或参照资料异常。多个目标取最高退出码。
+
+每行都标记 `runtime=unverified`，实际加载情况仍需在全新客户端会话中验证。
+遇到 `stale` 请先查看[本机预览与回退步骤](docs/INSTALL.md#refresh-embedded-instructions)，
+经确认后再单独更新。遇到 `drift` 请人工核对，保留本地定制。
 
 ### 可选的召回关联（v0.11.0，#3）
 

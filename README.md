@@ -177,6 +177,12 @@ client session. For `stale`, follow the [local preview and rollback
 steps](docs/INSTALL.md#refresh-embedded-instructions) before approving a
 change. Review `drift` manually to preserve local edits.
 
+If the source directory now has a different spelling, check the installer's
+help for `--source-spelling`. With a trusted record of the original path,
+you can [check that spelling](docs/INSTALL.md#check-an-original-source-spelling)
+without switching installations. A match explains the bytes but still
+returns `drift` and exit 1.
+
 ### Optional recall tracing (v0.11.0, #3)
 
 Use a fresh, opaque random task ID T and a different attempt A for each

@@ -19,6 +19,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
   development-only graph fixture, ranking and discovery reports, and
   paired ring and dense latency measurements (#41).
 
+- Explain protocol drift with `--check-protocol --source-spelling DIR`
+  when a trusted original path names the same installation and reproduces
+  a current or historical template exactly. Keep exit 1 and manual review.
 - Check installed agent instructions offline with the installer option
   `--check-protocol`. Compare one or all ten targets, distinguish known
   older revisions from local changes and report safe next steps. Client
@@ -37,6 +40,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Fixed
 
+- Report a single `catalog_invalid` diagnostic and exit 2 when an offline
+  protocol check cannot load its required modules or functions. Prevent
+  truncated function names from invoking commands on the caller's PATH.
 - Recognize an in-place installation even when directory names contain
   parent segments. This prevents copying a source tree over itself.
 - Check path components before following parent segments and report

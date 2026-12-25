@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Compare local recall versions on the same isolated corpus with a
+  development-only graph fixture, ranking and discovery reports, and
+  paired ring and dense latency measurements (#41).
+
 - Check installed agent instructions offline with the installer option
   `--check-protocol`. Compare one or all ten targets, distinguish known
   older revisions from local changes and report safe next steps. Client

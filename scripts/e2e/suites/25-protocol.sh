@@ -38,20 +38,41 @@ protocol_release_gate() (
 
 protocol_suite() {
   local root="$E2E_ROOT/PrivateFixture" vault rows before version flag now rev damage
-  local -x HOME="$root/home 中文 # & test" TMPDIR="$root/tmp" AGENT_MEMO_VAULT="$root/ambient"
+  local -x HOME="$root/tmp/../home 中文 # & test" TMPDIR="$root/tmp" AGENT_MEMO_VAULT="$root/ambient"
   local -x MEMOVAULT_SOURCE="$HOME/.agents/skills/memovault" MEMOVAULT_DEV_REPO="$root/missing"
   local src="$MEMOVAULT_SOURCE" codex="$HOME/.codex/AGENTS.md" candidate="$root/package"
   local installer="$src/install/install.sh" adapters="$src/install/adapters"
   local claude="$HOME/.claude/skills/memovault/SKILL.md" cursor="$HOME/.cursor/rules/memovault.mdc"
   local begin='<!-- begin memovault -->' end='<!-- end memovault -->'
   vault="$root/PrivateFixture vault & files"
-  mkdir -p "$HOME" "$TMPDIR"
+  mkdir -p "$TMPDIR" "$HOME"
   "$E2E_REPO/install/install.sh" --all --vault "$vault" >/dev/null ||
     { e2e_fail "protocol fixture install"; return; }
   version="$(cat "$src/VERSION")"
   now="$(cat "$codex")"
   protocol_check 0 "fresh install" --check-protocol --all
   assert_eq 8 "$(printf '%s\n' "$rows" | grep -c ' status=current ')" "protocol fresh adapters"
+  "$installer" --source-only >/dev/null || { e2e_fail "protocol self install"; return; }
+  assert_file "$src/install/lib/protocol.sh" "same directory with parent segments retains installer"
+
+  # A failed reader may already have produced plausible output.
+  mkdir -p "$root/bin"
+  local -x PROTOCOL_AWK
+  PROTOCOL_AWK="$(command -v awk)"
+  cat > "$root/bin/awk" <<'AWK'
+#!/usr/bin/env bash
+if [ "$1" = -v ] && [ "$2" = a=codex ]; then
+  "$PROTOCOL_AWK" "$@"
+  exit 66
+fi
+exec "$PROTOCOL_AWK" "$@"
+AWK
+  chmod +x "$root/bin/awk"
+  PATH="$root/bin:$PATH" protocol_check 2 "failed catalog read" --check-protocol --agent codex
+  assert_contains "$rows" 'status=unavailable reason=catalog_read_failed' "protocol rejects partial read"
+  ln -s "$TMPDIR" "$root/link"
+  protocol_check 2 "link before parent segment" --check-protocol --source "$root/link/../home 中文 # & test/.agents/skills/memovault"
+  assert_contains "$rows" 'reason=source_unavailable' "protocol does not collapse unsafe paths"
 
   # Render seven old files, retaining one current block with private outer text.
   for rev in r1 r2 r3; do

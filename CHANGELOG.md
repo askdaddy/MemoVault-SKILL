@@ -31,6 +31,13 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 - Document structural verification, local previews and rollback separately.
   Clarify Copilot managed blocks and Claude-only inline installation.
 
+### Fixed
+
+- Recognize an in-place installation even when directory names contain
+  parent segments. This prevents copying a source tree over itself.
+- Check path components before following parent segments and report
+  catalog read failures separately from changes to agent instructions.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

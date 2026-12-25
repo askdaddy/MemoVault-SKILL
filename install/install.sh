@@ -164,7 +164,9 @@ mm_resolve_stable_vault() {
 mm_install_source() {
   mm_note "1) install skill source -> $SOURCE"
   if [ "$DRY_RUN" = 1 ]; then return 0; fi
-  if [ "$ROOT" = "$SOURCE" ]; then
+  # Equivalent spellings (for example a parent segment in HOME) must
+  # never send an in-place installation through directory replacement.
+  if [ "$ROOT" -ef "$SOURCE" ]; then
     mm_note "   ROOT equals SOURCE; skip copy (already in place)"
     chmod +x "$SOURCE/scripts/memovault.sh" 2>/dev/null || true
     chmod +x "$SOURCE/install/install.sh" 2>/dev/null || true

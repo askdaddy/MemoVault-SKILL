@@ -33,10 +33,9 @@ mm_protocol_path() {
   while [ -n "$rest" ]; do
     part="${rest%%/*}"
     if [ "$part" = "$rest" ]; then rest=""; else rest="${rest#*/}"; fi
-    case "$part" in
-      ""|.) continue ;;
-      ..) printf unsafe; return ;;
-    esac
+    # Leave parent segments in place. A link or inaccessible component
+    # before /../ must fail the same checks as any other component.
+    case "$part" in ""|.) continue ;; esac
     prefix="$prefix/$part"
     if [ -L "$prefix" ]; then
       # macOS exposes its system temporary directories via these aliases.
@@ -111,7 +110,7 @@ mm_protocol_result() {
 }
 
 mm_protocol_one() {
-  local agent="$1" kind expected detected=unknown actual state bounds name rev header body rc next
+  local agent="$1" kind expected=unknown detected=unknown actual state bounds rows rev header body rc next
   kind="$(mm_target_kind "$agent")" || mm_protocol_error catalog_invalid
   if [ "$kind" = native ]; then
     expected=na; detected=na
@@ -119,8 +118,10 @@ mm_protocol_one() {
     return
   fi
 
-  expected="$(awk -v a="$agent" '$1==a { print $2; exit }' "$work/catalog")"
-  [ -n "$expected" ] || mm_protocol_error catalog_invalid
+  # One checked read supplies both the expected revision and all references.
+  rows="$(awk -v a="$agent" '$1==a { print $2, $3, $4 }' "$work/catalog")" && [ -n "$rows" ] ||
+    { mm_protocol_result unavailable catalog_read_failed inspect; return; }
+  expected="${rows%% *}"
   actual="$(mm_target_path "$agent")" || mm_protocol_error catalog_invalid
   state="$(mm_protocol_path "$actual")"
   case "$state" in
@@ -152,8 +153,7 @@ mm_protocol_one() {
     esac
   fi
 
-  while read -r name rev header body; do
-    [ "$name" = "$agent" ] || continue
+  while read -r rev header body; do
     (mm_compose "$header" "$body") > "$work/rendered" ||
       { mm_protocol_result unavailable render_failed inspect; return; }
     cmp -s "$work/rendered" "$actual"
@@ -169,7 +169,7 @@ mm_protocol_one() {
       mm_protocol_result stale historical "$next"
     fi
     return
-  done < "$work/catalog"
+  done <<< "$rows" || { mm_protocol_result unavailable catalog_read_failed inspect; return; }
   mm_protocol_result drift unrecognized review
 }
 

@@ -1,0 +1,4 @@
+---
+kind: snippet
+---
+[[D]] IngressKey

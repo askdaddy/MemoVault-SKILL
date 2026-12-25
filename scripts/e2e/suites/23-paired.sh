@@ -8,6 +8,10 @@ paired_eval_suite() {
   out="$(e2e_mm eval --compare-graph --limit 5)" || rc=$?
   assert_eq 0 "$rc" "paired graph threshold"
   assert_eq 20 "$(printf '%s\n' "$out" | awk '/^case=/{n++}END{print n+0}')" "all paired IDs"
+  assert_eq "$(cut -f1 "$E2E_REPO/scripts/e2e/fixtures/eval-memory/cases.tsv")" \
+    "$(printf '%s\n' "$out" | awk '/^case=/{print substr($1,6)}')" "exact paired IDs"
+  assert_contains "$out" 'cases=20 positives=17 no_answer=3' "original denominators"
+  assert_contains "$out" 'distinct_conflicts=0' "no conflicting ranks"
   assert_contains "$out" 'case=c2 off_hit=0 off_rank=0 on_hit=1 on_rank=2' "gained by title"
   assert_contains "$out" 'case=graph1 off_hit=0 off_rank=0 on_hit=1 on_rank=2' "gained by path"
   assert_contains "$out" 'gained=2 lost=0 improved=0 declined=0 unchanged=15 neither=0' "positive changes"
@@ -30,6 +34,8 @@ paired_eval_suite() {
   rc=0
   out="$(e2e_mm eval --compare-graph --limit 1)" || rc=$?
   assert_eq 1 "$rc" "default paired top one threshold"
+  assert_contains "$out" 'mode=off hits=11 hit_at_k=64 top1_hits=11 top5_hits=15 false_returns=1' "off below threshold"
+  assert_eq 20 "$(printf '%s\n' "$out" | grep -c '^case=')" "complete low scores keep every case"
   assert_contains "$out" 'mode=on hits=11 hit_at_k=64 top1_hits=11 top5_hits=17' "graph-on scores below threshold"
   assert_contains "$out" 'complete=1 off_pass=0 on_pass=0' "complete default pair below threshold"
   mkdir -p "$data/brain/x" "$data/brain/y" "$data/bin"

@@ -1,0 +1,4 @@
+explain	brain/east/A.md	brain/east/B.md	requires	Use the issued credential to open the gate.
+path	brain/east/A.md	brain/east/B.md	brain/west/C.md
+draft	Restore a batch credential	east	restore,batch	brain/east/B.md
+draft	Unrelated gardening	west	garden	-

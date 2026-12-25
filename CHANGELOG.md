@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Compare local recall versions on the same isolated corpus with a
+  development-only graph fixture, ranking and discovery reports, and
+  paired ring and dense latency measurements (#41).
+
 - Explain protocol drift with `--check-protocol --source-spelling DIR`
   when a trusted original path names the same installation and reproduces
   a current or historical template exactly. Keep exit 1 and manual review.

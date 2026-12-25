@@ -220,3 +220,112 @@ P50 and P95 are the nearest ranks ceil(p times N) of sorted milliseconds.
 Times are unavailable if warmup, timing or the required sample count fails.
 Never substitute zero for a failure. Compare timings only under equivalent
 local conditions. No cross-platform speed threshold is implied.
+
+## Comparing local versions
+
+Use Bash 3.2 or later, awk, standard shell tools, Git, a SHA-256 utility
+(`shasum` or `sha256sum`) and either rg or grep. The development script
+runs locally from this repository. It does not install either checkout.
+Start in a clean candidate checkout without `env.sh`. Choose a trusted
+baseline commit. The example uses the 0.12.0 measurement revision.
+
+```bash
+(
+  set -eo pipefail
+  scratch=$(mktemp -d /tmp/mv-pair.XXXXXXXX)
+  trap 'rm -rf "$scratch"' EXIT
+  mkdir "$scratch/base"
+  git archive 1dfcfa1ed178411d9b0dab2fe08cf114ee88a785 |
+    tar -xf - -C "$scratch/base"
+  export AGENT_MEMO_VAULT="$scratch/caller"
+  mkdir "$AGENT_MEMO_VAULT"
+  ./scripts/memovault.sh eval --compare-graph --limit 5
+  ./scripts/e2e/compare.sh "$scratch/base" . > "$scratch/report"
+  grep -E '^(format|side|corpus|nodes|queries|coverage|ranking|discovery|drafts|capability|complete)=' "$scratch/report"
+  # Optional, run on an idle machine.
+  # for n in 100 500 1000; do
+  #   ./scripts/e2e/compare.sh "$scratch/base" . --bench "$n"
+  # done
+)
+```
+
+For two existing Git trees supply their roots as the first and second
+arguments. A Git tree reports its HEAD plus the actual staged runtime
+digest. An archive reports `head=unknown`. Keep the source commit with
+your results. Compare only matching corpus digests and measurement rules.
+The historical 102-entry snapshot is unavailable. This example measures a
+new synthetic corpus. Neither differences between corpora nor controlled
+probes measure changes in natural usage.
+
+### Reading the comparison
+
+The older 20-case command still counts c2 and graph1 as one independent
+gain. The separate four-node example has A and B referencing each other,
+C pointing to B and isolated D. At 0.12.0 the graph covers 3/3 forward and
+1/1 reverse-only neighbors by rank five. Only two entries remain first.
+The labeled queries have three independent positives and two negatives.
+One duplicated positive and one ambiguous title are excluded. At five,
+graph-off hits 1/3 and graph-on hits 3/3, with 1/2 false returns in both.
+Inspect `case=q1`, its `judgment` and `change` records to see which target
+entered. Compare base-on to candidate-on for algorithm changes.
+
+The first line identifies `mv-comparison-v1`. Each line consists of
+space-separated key=value fields. Case IDs n1, n2, ... use byte-sorted
+eligible paths. IDs q1, q2, ... and draft IDs follow their input order.
+Keep reports local. Public summaries should omit per-case data.
+
+| Field | Interpretation |
+|---|---|
+| `order`, `rank` | Ordered canonical IDs up to 100, and entry position within K. A missing position is 0. |
+| `one`, `cross`, `two` | Directed one-hop targets, their cross-domain subset, and ordered pairs at undirected distance exactly two. |
+| `hit`, `mrr` | Fraction with any accepted target by K, and mean reciprocal rank of the first such target over the same positives. Misses contribute zero. |
+| `false_returns` | Negative queries with any result divided by eligible negatives. Empty denominators are unavailable. |
+| `worst`, `best` | Hits when the hidden target is last or first among tied scores. Both directions of a pair are hidden together. |
+| `precision3`, `displayed_precision` | Correct suggestions in the first three divided by three seats per draft or by actual displayed seats. The example gives 1/6 and 1/3. |
+
+The discovery and draft rows are offline controls. A capability marked
+`unavailable` has no product score. See the
+[measurement contract](ARCHITECTURE.md#offline-comparison) for details.
+
+### Supplying a separate fixture
+
+Add `--fixture DIR` to replace the bundled
+[connection sample](../scripts/e2e/fixtures/connection). Use a private,
+disposable snapshot outside both runtimes and the caller vault, never a live
+vault. Include only regular files, no symlinks, hard links or ledger.
+Place Markdown in `brain/<domain>/` and optionally `daily/`. Avoid hidden
+files (including macOS resource forks), commas, control characters and
+` title=` in note paths. Use LF-terminated TSV files without headers.
+
+- Each `queries.tsv` row has query text, accepted targets, optional
+  supplements and distractors. Use comma-separated exact relative paths
+  or unambiguous display titles. Use a dash for an empty list. A dash in
+  the accepted column labels a no-answer query. Neither supplements nor
+  distractors earn hits.
+- Each `expect.tsv` row starts with a group. For `explain` supply source,
+  target, relation and reason. For `path` supply start, intermediate and
+  end. For `draft` supply an unpublished title, domain, comma-separated
+  tags and one accepted path or a dash. The draft control sees only tags.
+  Both TSV files can be empty for structural checks alone.
+
+### Detecting incomplete comparisons
+
+Require exit 0 and the final `complete=1 failures=0` for a quality report.
+A nested replay may return 1 with all IDs present when its graph-on score
+misses the original threshold. That comparison remains valid. Missing
+rows, broken searches, mismatched runtime identity, overlapping roots or
+a helper ignoring the graph switch stop the driver with exit 2 and no
+score table. For example, passing `.` as both roots reports `reason=overlap`.
+Check the named side, its VERSION, helper, libraries and permissions.
+Use independent clean copies to retry. Do not bypass a failed guard.
+
+For latency, `--bench SIZE` replaces quality evaluation. It compares
+one-edge and eight-edge forward rings of the same size, with zero and one
+keyword seed, both graph modes and alternating version order. Each cell
+has one warmup and 20 attempts at limit five. Require 20 successful calls
+and a successful warmup. Report failures alongside timings. A failed
+cell returns unavailable percentiles and makes the run nonzero. The
+10th and 19th sorted samples give P50 and P95 in milliseconds. Use the
+same PATH, machine and load for comparisons. To check the fallback, use
+a PATH with grep and the required tools but no rg, then verify the
+reported backend.

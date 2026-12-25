@@ -39,6 +39,10 @@ are optional.
   for paired graph evaluation and isolated CLI benchmarks. Check
   `complete=1`, independent gains, unresolved targets and conflicts.
   An unreadable report can mean a directory lacks traversal permission.
+- **Offline development comparison.** Run
+  [the same corpus on two local versions](docs/DEVELOPMENT.md#comparing-local-versions)
+  with graph expansion off and on. Inspect entry ranks, coverage by direction,
+  labeled relevance and hidden-edge controls separately from observed use.
 - **Observability:** `cite`, `feedback`, `suggest`, `health`/`stats` (inventory + efficacy: `summary=`, token-n rates, `use_rate`, prev-window / `delta_*`, `low_use`)
 - **Graph:** `backlinks`, `links`, `orphans`, `unresolved`
 - **Organize:** `move`, `rename` (link-safe), `promote`, `supersede`, `moc`

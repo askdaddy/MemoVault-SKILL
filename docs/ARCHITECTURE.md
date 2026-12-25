@@ -528,3 +528,41 @@ Both search backends limit snippet extraction at the producer. Backend
 errors invalidate the comparison before any partial output is published.
 Observation checks traversal of ordinary directories before physical
 resolution and still validates the ledger boundary before reading it.
+
+## Offline comparison
+
+The [development driver](DEVELOPMENT.md#comparing-local-versions) stages two
+trusted runtimes separately. No code is loaded from a fixture. It validates
+the helper version, backend and physical source and vault roots in a fresh
+environment. A known edge tests the graph switch even for an edgeless input.
+Ordinary CLI events stay inside disposable roots. The driver buffers the
+quality report until both sides and the unchanged input have been checked.
+
+Each side projects relation v1 and the default recall filters. Only resolved
+non-self edges with two eligible endpoints count. Repeated references count
+once per ordered pair. Mutual references count as forward in both directions.
+The first path component below brain defines a domain. Components, isolates
+and distance two use the undirected graph. No incoming edges alone does not
+imply isolation.
+
+Relevance runs on the untouched copy. The driver then adds a unique probe
+per eligible note, verifies unchanged nodes and edges and requires exactly
+that note with graph expansion disabled. It matches each ordered CLI result
+to the same case and mode, checks the prefixes at 1, 3, 5 and 10 against
+100, and checks the paired evaluator for completeness and agreement on a
+reference target. The labeled scorer independently checks all accepted
+targets. Duplicate queries with the same canonical answer set count once.
+Unresolved labels, opposing answerability or inconsistent judgments and
+duplicate rankings are excluded from independent scores. A changed graph
+invalidates the shared structural denominator.
+
+For each hidden pair, discovery removes the pair from both neighborhood
+sets and candidate exclusions. It uses only graph sets and normalized
+inline tags. Titles, stems, aliases and paths that directly identify notes
+are removed from tag evidence. Text and link labels are never features.
+The three controls are tag Jaccard, neighbor Jaccard and their arithmetic
+mean. An empty union scores zero. Only positive scores can be shown.
+Drafts have no neighbors and use a separate tag-only control with stable
+path order for ties. Explanation direction and expected two-hop chains
+are recorded independently of ranking. Neither graph distance nor a
+synthetic label establishes that a user actually reused a note.

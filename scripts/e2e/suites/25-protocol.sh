@@ -26,6 +26,91 @@ protocol_snapshot() {
   } | LC_ALL=C sort | cksum
 }
 
+# Compare raw streams outside the snapshot. Command substitution strips final LFs.
+protocol_startup_failure() {
+  local mode rc
+  for mode in single default all; do
+    rm -f "$io/called"
+    case "$mode" in
+      single)  set -- --agent codex ;;
+      default) set -- ;;
+      all)     set -- --all ;;
+    esac
+    rc=0
+    "$checker/install/install.sh" --check-protocol --source "$src" "$@" \
+      > "$io/out" 2> "$io/err" || rc=$?
+    if [ "$rc" = 2 ] && cmp -s "$io/expected" "$io/out" && [ ! -s "$io/err" ] && [ ! -e "$io/called" ]; then
+      e2e_pass "protocol startup $module $fault $mode"
+    else
+      e2e_fail "protocol startup $module $fault $mode" "exit=$rc or unexpected output or substitute call"
+    fi
+  done
+}
+
+protocol_startup_suite() {
+  local checker="$E2E_ROOT/checker" io="$E2E_ROOT/streams" module file original fault name before
+  mkdir "$io" && cp -R "$src" "$checker" || { e2e_fail "protocol checker fixture"; return; }
+  local -x PROBE="$io/called"
+  printf '%s\n' 'status=unavailable reason=catalog_invalid next=inspect runtime=unverified' > "$io/expected"
+  before="$(protocol_snapshot)"
+  for module in targets.sh lib/resolve.sh lib/catalog.sh lib/protocol.sh; do
+    file="$checker/install/$module"
+    original="$src/install/$module"
+    rm "$file"
+    fault=missing protocol_startup_failure
+    mkdir "$file"
+    fault=directory protocol_startup_failure
+    rmdir "$file"
+    ln -s "$original" "$file"
+    fault=link protocol_startup_failure
+    rm "$file" || { e2e_fail "protocol remove fixture link"; return; }
+    if [ "$(id -u)" != 0 ]; then
+      cp "$original" "$file" && chmod 000 "$file"
+      fault=unreadable protocol_startup_failure
+      chmod 600 "$file"
+    fi
+    : > "$file"
+    fault=empty protocol_startup_failure
+    head -n 1 "$original" > "$file"
+    fault=header protocol_startup_failure
+    for fault in syntax failure noisy; do
+      cp "$original" "$file"
+      case "$fault" in
+        syntax) printf '\nif true; then\n' ;;
+        failure) printf '\nreturn 7\n' ;;
+        noisy) printf '\necho PrivateText; echo PrivateText >&2; return 7\n' ;;
+      esac >> "$file"
+      protocol_startup_failure
+    done
+    case "$module" in
+      targets.sh) set -- mm_target_list mm_target_path mm_target_kind mm_target_adapter ;;
+      lib/resolve.sh) set -- mm_version_of mm_valid_version mm_read_env_vault_default ;;
+      lib/catalog.sh) set -- mm_protocol_catalog ;;
+      lib/protocol.sh) set -- mm_protocol_args mm_protocol_path mm_protocol_reference mm_protocol_source \
+        mm_protocol_result mm_protocol_one mm_check_protocol ;;
+    esac
+    for name in "$@"; do
+      sed "s/^$name()/disabled_$name()/" "$original" > "$file"
+      fault="$name" protocol_startup_failure
+      # A prefix ending right before () is also a valid command.
+      sed "/^$name()/,\$d" "$original" > "$file"
+      printf '%s' "$name" >> "$file"
+      printf '%s\n' '#!/bin/sh' ': > "$PROBE"' > "$io/$name"
+      chmod +x "$io/$name"
+      PATH="$io:$PATH" fault="prefix-$name" protocol_startup_failure
+    done
+    cp "$original" "$file"
+  done
+
+  # Truncate just before the final entry. Neither a command on PATH nor a
+  # function already defined at interpreter startup can fill in the blank.
+  sed '/^mm_check_protocol()/,$d' "$original" > "$file"
+  PATH="$io:$PATH" fault=command protocol_startup_failure
+  printf '%s\n' 'mm_check_protocol() { : > "$PROBE"; }' > "$io/env"
+  BASH_ENV="$io/env" fault=inherited protocol_startup_failure
+  assert_eq "$before" "$(protocol_snapshot)" "protocol broken checker leaves inspected tree untouched"
+}
+
 # Exercise the release staging gate without resolving a tag or using a network.
 protocol_release_gate() (
   . "$src/install/targets.sh"
@@ -54,6 +139,7 @@ protocol_suite() {
   assert_eq 8 "$(printf '%s\n' "$rows" | grep -c ' status=current ')" "protocol fresh adapters"
   "$installer" --source-only >/dev/null || { e2e_fail "protocol self install"; return; }
   assert_file "$src/install/lib/protocol.sh" "same directory with parent segments retains installer"
+  protocol_startup_suite
 
   # A failed reader may already have produced plausible output.
   mkdir -p "$root/bin"

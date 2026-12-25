@@ -150,8 +150,10 @@ The following commands run outside the helper. Stable upgrades preserve
 agent configuration. Keep protocol changes separate from skill upgrades.
 
 - `./install/install.sh --verify` checks installation structure.
-- `./install/install.sh --check-protocol [--source DIR] [--agent NAME | --all]`
+- `./install/install.sh --check-protocol [--source DIR] [--source-spelling DIR] [--agent NAME | --all]`
   compares agent instructions offline. Omit the selector for all targets.
+  Only supply an original absolute spelling from a trusted installation
+  record. A spelling match still reports `drift` and requires review.
   Every row has `runtime=unverified`. See the [status and exit codes](docs/INSTALL.md#installed-protocol-revisions).
 - `./install/install.sh --refresh-protocol --agent codex --dry-run` previews
   one managed block locally. Obtain separate approval before refreshing.

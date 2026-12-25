@@ -2,15 +2,91 @@
 # Sourced by run.sh. Only the disposable installer renders historical bodies.
 
 protocol_check() {
-  local want="$1" label="$2" rc=0
+  local want="$1" label="$2" rc=0 log="$E2E_ROOT/protocol"
   shift 2
-  rows="$("$installer" "$@" 2>&1)" || rc=$?
+  "$installer" "$@" > "$log.out" 2> "$log.err" || rc=$?
+  rows="$(cat "$log.out")"
   assert_eq "$want" "$rc" "protocol $label exit"
+  if [ -s "$log.err" ] || ! printf '%s\n' "$rows" | cmp -s - "$log.out"; then
+    e2e_fail "protocol $label" "unexpected stderr or line termination"
+  fi
   case "$rows" in
     *"$root"*|*PrivateFixture*|*PrivateText*|*'## Memory protocol'*)
       e2e_fail "protocol $label" "private data in diagnostics"
       rows="" ;;
   esac
+}
+
+protocol_global_error() {
+  local reason="$1"
+  shift
+  protocol_check 2 "$reason" "$@"
+  assert_eq "status=unavailable reason=$reason next=inspect runtime=unverified" "$rows" "protocol $reason"
+}
+
+# Start from the checked ten exact records. Only the adapter evidence may
+# differ, including on a mix of current and historical templates.
+protocol_spelling_pair() {
+  local original="$1" active="$2" exact="$3" code="$4" explained
+  explained="$(printf '%s\n' "$exact" | sed -E '
+    s/detected=r4 status=current reason=exact next=none/detected=unknown status=drift reason=source_spelling_current next=review/
+    s/detected=r[123] status=stale reason=historical next=preview_[a-z]+/detected=unknown status=drift reason=source_spelling_historical next=review/
+  ')"
+  protocol_check 1 "changed source" --check-protocol --source "$active"
+  assert_eq "$(printf '%s\n' "$explained" | sed -E 's/source_spelling_[a-z]+/unrecognized/')" "$rows" "protocol default drift"
+  protocol_check 1 "alternate rendering" --source-spelling "$original" --all --check-protocol --source "$active"
+  assert_eq "$explained" "$rows" "protocol spelling explains only exact alternative bytes"
+  protocol_check "$code" "original rendering" --check-protocol --source "$original" --source-spelling "$active"
+  assert_eq "$exact" "$rows" "protocol original rendering takes precedence"
+}
+
+protocol_spelling_suite() {
+  local fresh="$1" segment before
+  local -x PROTOCOL_CMP PROTOCOL_TARGET="$cursor"
+  PROTOCOL_CMP="$(command -v cmp)"
+  cat > "$root/bin/cmp" <<'CMP'
+#!/usr/bin/env bash
+# Only fail when comparing the matching (alternate) Cursor bytes.
+"$PROTOCOL_CMP" "$@" || exit $?
+if [ "${3:-}" = "$PROTOCOL_TARGET" ]; then exit 3; fi
+CMP
+  chmod +x "$root/bin/cmp"
+  before="$(protocol_snapshot)"
+  protocol_spelling_pair "$src" "$canonical" "$fresh" 0
+  protocol_check 0 "same spelling" --check-protocol --source-spelling "$src"
+  assert_eq "$fresh" "$rows" "protocol unchanged spelling is inert"
+  protocol_check 0 "dot segments" --check-protocol --source-spelling "$canonical//./" --agent cursor
+  protocol_global_error invalid_arguments --source-spelling "$src" --all
+  protocol_global_error invalid_arguments --check-protocol --source-spelling
+  protocol_global_error invalid_arguments --check-protocol --source-spelling ''
+  protocol_global_error invalid_arguments --check-protocol --source-spelling relative
+  protocol_global_error invalid_arguments --check-protocol --source-spelling="$src"
+  protocol_global_error invalid_arguments --check-protocol --source-spelling "$src" --source-spelling "$src"
+  protocol_global_error invalid_arguments --check-protocol --source-spelling "$src" --upgrade
+  protocol_global_error source_unavailable --check-protocol --source "$root/missing" --source-spelling "$src"
+  for segment in link missing bin/awk; do
+    protocol_global_error spelling_unavailable --check-protocol --source-spelling "$root/$segment/../${src#"$root/tmp/../"}"
+  done
+
+  set -- --check-protocol --agent cursor --source "$canonical" --source-spelling "$src"
+  PATH="$root/bin:$PATH" FAIL_RENDER="$src" protocol_check 2 "alternate render failure" "$@"
+  assert_contains "$rows" 'status=unavailable reason=render_failed' "protocol alternate render failure"
+  PATH="$root/bin:$PATH" protocol_check 2 "alternate comparison failure" "$@"
+  assert_contains "$rows" 'status=unavailable reason=comparison_failed' "protocol alternate comparison failure"
+  assert_eq "$before" "$(protocol_snapshot)" "protocol spelling checks are read-only"
+  if [ "$(id -u)" != 0 ]; then
+    mkdir "$root/blocked" && chmod 000 "$root/blocked"
+    protocol_global_error spelling_unavailable --check-protocol --source-spelling "$root/blocked/../${src#"$root/tmp/../"}"
+    chmod 700 "$root/blocked"
+  fi
+  mv "$src/env.sh" "$root/stored"
+  protocol_check 1 "different vault default" "$@"
+  assert_contains "$rows" 'status=drift reason=unrecognized' "protocol spelling keeps the vault default"
+  mv "$root/stored" "$src/env.sh"
+
+  # Reinstall with the other spelling before the historical fixtures replace it.
+  "$installer" --force --source "$canonical" --all >/dev/null || { e2e_fail "protocol reverse install"; return; }
+  protocol_spelling_pair "$canonical" "$src" "$fresh" 0
 }
 
 protocol_row() {
@@ -126,6 +202,7 @@ protocol_suite() {
   local -x HOME="$root/tmp/../home 中文 # & test" TMPDIR="$root/tmp" AGENT_MEMO_VAULT="$root/ambient"
   local -x MEMOVAULT_SOURCE="$HOME/.agents/skills/memovault" MEMOVAULT_DEV_REPO="$root/missing"
   local src="$MEMOVAULT_SOURCE" codex="$HOME/.codex/AGENTS.md" candidate="$root/package"
+  local canonical fresh
   local installer="$src/install/install.sh" adapters="$src/install/adapters"
   local claude="$HOME/.claude/skills/memovault/SKILL.md" cursor="$HOME/.cursor/rules/memovault.mdc"
   local begin='<!-- begin memovault -->' end='<!-- end memovault -->'
@@ -137,6 +214,8 @@ protocol_suite() {
   now="$(cat "$codex")"
   protocol_check 0 "fresh install" --check-protocol --all
   assert_eq 8 "$(printf '%s\n' "$rows" | grep -c ' status=current ')" "protocol fresh adapters"
+  fresh="$rows"
+  canonical="$(cd "$src" && pwd -P)" || { e2e_fail "protocol resolve fixture"; return; }
   "$installer" --source-only >/dev/null || { e2e_fail "protocol self install"; return; }
   assert_file "$src/install/lib/protocol.sh" "same directory with parent segments retains installer"
   protocol_startup_suite
@@ -147,6 +226,7 @@ protocol_suite() {
   PROTOCOL_AWK="$(command -v awk)"
   cat > "$root/bin/awk" <<'AWK'
 #!/usr/bin/env bash
+if [ -n "${FAIL_RENDER:-}" ] && [ "${MV_SOURCE:-}" = "$FAIL_RENDER" ]; then exit 66; fi
 if [ "$1" = -v ] && [ "$2" = a=codex ]; then
   "$PROTOCOL_AWK" "$@"
   exit 66
@@ -159,6 +239,7 @@ AWK
   ln -s "$TMPDIR" "$root/link"
   protocol_check 2 "link before parent segment" --check-protocol --source "$root/link/../home 中文 # & test/.agents/skills/memovault"
   assert_contains "$rows" 'reason=source_unavailable' "protocol does not collapse unsafe paths"
+  protocol_spelling_suite "$fresh"
 
   # Render seven old files, retaining one current block with private outer text.
   for rev in r1 r2 r3; do
@@ -194,6 +275,7 @@ AWK
     protocol_row trae native na na native shared_source check_client
     protocol_row copilot agents r4 r1 stale historical preview_refresh
   )" "$rows" "protocol ordered, private records for 7 stale, 1 current and 2 native targets"
+  protocol_spelling_pair "$src" "$canonical" "$rows" 1
   MEMOVAULT_SOURCE="$root/missing" protocol_check 0 "single" --source "$src" --check-protocol --agent codex
   assert_eq "$(protocol_row codex agents r4 r4 current exact none)" "$rows" "protocol exact managed block"
   for flag in --verify --upgrade --refresh-protocol --stdout --force --source-only --dry-run --inline \
@@ -214,6 +296,7 @@ AWK
   assert_eq "$before" "$(protocol_snapshot)" "protocol no changes to HOME, source or vault"
 
   cp -R "$src" "$candidate" || { e2e_fail "protocol package fixture"; return; }
+  protocol_global_error spelling_mismatch --check-protocol --source-spelling "$candidate"
   if protocol_release_gate; then
     e2e_pass "protocol staging accepts intact release"
   else
@@ -232,6 +315,8 @@ AWK
   cp "$src/SKILL.md" "$claude"
   protocol_check 0 "inline" --check-protocol --agent claude
   assert_eq "$(protocol_row claude skill na na inline_current inline_exact none)" "$rows" "protocol exact inline"
+  protocol_check 0 "inline with spelling" --check-protocol --source "$canonical" --source-spelling "$src" --agent claude
+  assert_contains "$rows" 'status=inline_current' "protocol inline takes precedence over spelling"
   printf 'PrivateText\n' >> "$claude"
   before="$(protocol_snapshot)"
   protocol_check 1 "inline edit" --check-protocol --agent claude
@@ -242,17 +327,27 @@ AWK
   cp "$root/disabled" "$cursor"
   protocol_check 1 "disabled rule" --check-protocol --agent cursor
   assert_contains "$rows" 'status=drift' "protocol changed Cursor header"
+  set -- --check-protocol --source "$canonical" --source-spelling "$src"
+  protocol_check 1 "disabled with spelling" "$@" --agent cursor
+  assert_contains "$rows" 'status=drift reason=unrecognized' "protocol preserves disabled rule"
+  sed '/^Canonical reference:/s|/tmp/[.][.]/home |/home |' "$root/official" > "$cursor"
+  protocol_check 1 "mixed spelling" "$@" --agent cursor
+  assert_contains "$rows" 'status=drift reason=unrecognized' "protocol rejects mixed paths"
   mv "$root/official" "$cursor"
   rows="$(cat "$cursor")"
   printf '%s' "$rows" > "$cursor"
   protocol_check 1 "old file without final newline" --check-protocol --agent cursor
   assert_contains "$rows" 'status=drift' "protocol only recognizes exact old bytes"
+  protocol_check 1 "missing LF with spelling" "$@" --agent cursor
+  assert_contains "$rows" 'status=drift reason=unrecognized' "protocol spelling keeps final LF significant"
   printf '%s\n' "$now" | sed '/^## MemoVault/s/$/ /' > "$codex"
   protocol_check 1 "header edit" --check-protocol --agent codex
   assert_contains "$rows" 'status=drift' "protocol header edit with intact body"
   printf '%s\n' "$now" | sed '/^## Memory protocol/s/$/ /' > "$codex"
   protocol_check 1 "body edit" --check-protocol --agent codex
   assert_contains "$rows" 'status=drift' "protocol body edit with intact header"
+  protocol_check 1 "body edit with spelling" "$@" --agent codex
+  assert_contains "$rows" 'status=drift reason=unrecognized' "protocol spelling keeps body edits"
   for damage in partial reversed duplicate malformed binary; do
     case "$damage" in
       partial) printf '%s\n' "$begin" ;;
@@ -281,6 +376,9 @@ AWK
   protocol_check 2 "mixed severity" --check-protocol --all
   assert_contains "$rows" 'status=unsafe' "protocol symlink"
   assert_contains "$rows" 'agent=copilot ' "protocol checks remaining agents after unsafe path"
+  protocol_check 2 "mixed severity with spelling" "$@" --all
+  assert_contains "$rows" 'status=unsafe' "protocol spelling preserves unsafe target"
+  assert_contains "$rows" 'reason=source_spelling_historical' "protocol spelling still explains other targets"
   mv "$HOME/.codex" "$root/unsafe"
   mkdir -p "$root/linked"
   printf '%s\n' "$now" > "$root/linked/AGENTS.md"

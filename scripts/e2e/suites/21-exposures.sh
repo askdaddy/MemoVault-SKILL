@@ -105,3 +105,33 @@ identity_exposure_suite() {
   check_metrics "$(e2e_mm health)" tracked_cite_hits_7d=1 cite_7d=2
 }
 identity_exposure_suite
+
+# Check both sides of a slot exchange, including the displaced sixth path.
+balanced_exposure_suite() {
+  local E2E_VAULT="$E2E_ROOT/balanced" text json log out before names name i=0
+  cp -R "$HERE/fixtures/ranking" "$E2E_VAULT"
+  log="$E2E_VAULT/.memovault/ledger.log"
+  names='Entrance A B C Reverse D'
+  text="$(e2e_mm recall GatewayTest77 --limit 10 --trace Swap.a)"
+  assert_eq "$names" "$(printf '%s\n' "$text" | cut -d' ' -f2 | cut -d= -f2 | paste -sd ' ' -)" "public swap order"
+  json="$(e2e_mm recall --json GatewayTest77 --limit 10 --trace Swap.b)"
+  assert_eq "$(printf '%s\n' "$text" | cut -d' ' -f1 | cut -d= -f2)" \
+    "$(printf '%s\n' "$json" | sed -n 's/.*"path":"\([^"]*\)".*/\1/p')" "JSON swap order"
+  assert_eq 2 "$(grep -c ':1:foooio ' "$log")" "final vector in both events"
+  e2e_mm read Reverse --trace Swap.a >/dev/null
+  e2e_mm cite D --trace Swap.b >/dev/null
+  assert_eq 4 "$(awk 'END {print NR}' "$log")" "no extra ranking events"
+  check_metrics "$(e2e_mm health)" origin_incoming_read_exposures_7d=1 origin_outgoing_cite_exposures_7d=1 \
+    rank_5_read_exposures_7d=1 rank_6_cite_exposures_7d=1
+  before="$(cksum "$log")"
+  for name in $names; do
+    i=$((i+1))
+    printf 'p%d\tGatewayTest77\tpath:brain/lab/%s.md\n' "$i" "$name"
+  done > "$E2E_VAULT/cases.tsv"
+  out="$(e2e_mm eval --fixture "$E2E_VAULT" --limit 10)"
+  for i in 1 2 3 4 5 6; do
+    assert_contains "$out" "case=p$i hit=1 rank=$i" "eval swap position $i"
+  done
+  assert_eq "$before" "$(cksum "$log")" "evaluation never records exposures"
+}
+balanced_exposure_suite

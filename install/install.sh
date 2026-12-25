@@ -45,22 +45,34 @@ if [ -n "$_mm_src" ] && [ -f "$_mm_src" ]; then
 fi
 unset _mm_src
 
-# A partial installer cannot verify its own provenance or dependency tree.
+# Only the executing installer supplies code. A truncated module can still
+# source successfully, and a function inherited from the caller is no proof.
+mm_load_checker_module() {
+  local file="$HERE/$1" fn
+  shift
+  [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] && [ -s "$file" ] ||
+    mm_protocol_error catalog_invalid
+  unset -f "$@" || mm_protocol_error catalog_invalid
+  . "$file" >/dev/null || mm_protocol_error catalog_invalid
+  for fn in "$@"; do
+    declare -F "$fn" >/dev/null || mm_protocol_error catalog_invalid
+  done
+}
+
 if [ "$CHECK_PROTOCOL" = 1 ]; then
   [ -n "$ROOT" ] && [ -n "${HOME:-}" ] || mm_protocol_error source_unavailable
   [ -d "$HERE/lib" ] && [ ! -L "$HERE/lib" ] || mm_protocol_error catalog_invalid
-  for module in targets.sh lib/resolve.sh lib/catalog.sh lib/protocol.sh; do
-    [ -f "$HERE/$module" ] && [ ! -L "$HERE/$module" ] && [ -r "$HERE/$module" ] ||
-      mm_protocol_error catalog_invalid
-  done
+  mm_load_checker_module targets.sh mm_target_list mm_target_path mm_target_kind mm_target_adapter
+  mm_load_checker_module lib/resolve.sh mm_version_of mm_valid_version mm_read_env_vault_default
+  mm_load_checker_module lib/catalog.sh mm_protocol_catalog
+  mm_load_checker_module lib/protocol.sh mm_protocol_args mm_protocol_path mm_protocol_reference \
+    mm_protocol_source mm_protocol_result mm_protocol_one mm_check_protocol
 else
   mm_is_full_tree "$ROOT" || mm_die "use a verified checkout or a pinned skills.sh installation"
+  . "$HERE/targets.sh"
+  # shellcheck source=lib/resolve.sh
+  . "$HERE/lib/resolve.sh"
 fi
-
-. "$HERE/targets.sh"
-# Shared resolve helpers (version pick, env vault parse). Re-defines mm_is_full_tree.
-# shellcheck source=lib/resolve.sh
-. "$HERE/lib/resolve.sh"
 
 SOURCE="${MEMOVAULT_SOURCE:-$HOME/.agents/skills/memovault}"
 # Stable vault target: never bake ambient AGENT_MEMO_VAULT into env.sh on
@@ -579,7 +591,6 @@ mm_local_upgrade() {
 # --- arg parsing -----------------------------------------------------------
 
 if [ "$CHECK_PROTOCOL" = 1 ]; then
-  . "$HERE/lib/catalog.sh" && . "$HERE/lib/protocol.sh" || mm_protocol_error catalog_invalid
   mm_check_protocol "$@"
   exit $?
 fi

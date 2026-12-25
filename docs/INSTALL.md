@@ -268,8 +268,12 @@ only the skill version leaves standard adapter revisions unchanged.
 The highest code wins across targets. Global errors also return 2.
 Check the options for `invalid_arguments` and source access for
 `source_unavailable`. For `source_mismatch`, use the matching verified
-installer. For `catalog_invalid`, check package integrity before retrying.
-These failures cannot establish that an agent is outdated.
+installer. A single global `catalog_invalid` line can mean the running
+installer has a missing, empty or incomplete checker module. Start with
+a trusted, complete copy of the installer. If the error persists, check
+the protocol catalog and templates in the inspected package. No agent
+was classified by that global error. Do not refresh instructions to
+resolve it.
 
 - The five `agents` targets compare only the bytes inside one ordered
   pair of standalone `<!-- begin memovault -->` and `<!-- end memovault -->`

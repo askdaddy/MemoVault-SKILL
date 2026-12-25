@@ -1416,3 +1416,15 @@ The acceptance thresholds and fixture remain unchanged.
   on the official verifier and isolated joint checks, including unprivileged
   permission tests, paired evaluation, mixed ledgers and measured latency.
   Record the tested SHA in the Release and verify its signed subject.
+
+## 2026-12-25 - Issue #41 - Offline graph evaluation
+
+- Research separated structural reachability, distinct recall gains and
+  labeled relevance. The historic private snapshot could not be restored.
+- Innovate chose a development driver to keep installed commands stable.
+- Plan approved the isolated four-arm comparison, fixed samples, failure
+  checks and paired ring and dense timing runs.
+- Execute added the driver, independent fixtures, regression checks and
+  reproduction guide without changing the recall implementation.
+- Review tracks the exact tested revision and platform evidence in
+  [Issue #41](https://github.com/askdaddy/MemoVault-SKILL/issues/41).

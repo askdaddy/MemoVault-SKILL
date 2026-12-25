@@ -107,7 +107,7 @@ relation scanner. Ledger reports share the same trace attribution rules.
 | `distill` | `new` atom/scenario + `sources` + raw pointer |
 | `daily` / `daily:append` | legacy `daily/YYYY-MM-DD.md` (not agent L0) |
 | `search` | `rg`/`grep` under `brain/`; excludes `kind:raw`, `kind:snippet`, and superseded by default; `--include-snippet` or `--kind snippet` includes snippets; ledger `event=search` on the public subcommand only (`dedupe` internal retrieval is not logged) |
-| `recall` | whitespace token-OR (`rg -F` per token), rank by token hits, then one-hop RRF + heat/kind; flags may precede the query; skips `_*-MOC.md` / `tags: [moc]` and `kind: snippet` (search still finds maps; use `snip search` for commands) |
+| `recall` | whitespace token-OR (`rg -F` per token), protect direct hits, then fuse text and one-hop ranks with heat and kind as tie breakers, flags may precede the query; skips `_*-MOC.md` / `tags: [moc]` and `kind: snippet` (search still finds maps; use `snip search` for commands) |
 | `snip` / `snippet` | CLI snippet CRUD in `lib/snip.sh`; writes `brain/snippets/`; never execs stored commands |
 | `cite` / `feedback` | append ledger events |
 | `dedupe` | title-normalization near-duplicate candidates |
@@ -383,8 +383,39 @@ Build a private temporary catalog and v1 rows once, validate them before
 projection, and remove them on exit. Direct edits are visible to the next
 command. A failed inventory fails the command. Each fixture evaluation
 shares its own view across queries. Full-text-only recall skips the scan.
-Recall expands outgoing and incoming identities for the same top five
-seeds with the existing 50-neighbor cap, eligibility checks and ranking.
+
+1. Build the existing literal token-OR list, sorted by hit count and
+   recency. `--no-graph` keeps this list and its original tie breakers.
+   Graph recall can protect only actual hits. Exact case-sensitive query
+   matches on title or filename stem lead. Next come hits matching every
+   distinct token of a query with at least two different words, or a
+   stand-alone technical token. An identifier contains an ASCII letter
+   or digit and at least one digit or one of `_ . : + -`. Adjacent ASCII
+   letters, digits or those connectors continue the identifier. Thus
+   `v1.2` qualifies in `(v1.2)` and fails in `v1.20`. Repeating an ordinary
+   word creates no extra protection. Keep the first three qualifying
+   paths in tier order, stable within a tier. With none, protect only the
+   first hit. No text hits means no neighbors.
+2. Use up to five text hits in this order. Group resolved one-hop edges by
+   path. A seed contributes once per path even if it links several times
+   or both ways. A text hit stays text. Any outgoing witness makes a graph
+   path outgoing. Otherwise it is incoming. Rank by distinct seed count,
+   best seed rank, outgoing first, witness rank, link offset and bytewise
+   path. Incoming ties use the path, independent of directory enumeration.
+   Apply the recall filters before counting. Admit one path per best seed
+   and direction per round up to 50, then restore this priority order.
+3. Keep protected paths ahead of the ordinary reciprocal rank fusion
+   (`1/(60 + text rank) + 1/(60 + graph rank)`, absent rank 1000).
+   Heat, kind, date and path settle ties. If the first five include a
+   graph result but no incoming result, exchange the last outgoing result
+   there with the first incoming result below five, if available. The
+   displaced path remains available at a larger limit. Full-text slots
+   stay fixed. Increasing the limit extends the same prefix. Origins
+   follow the displayed paths after truncation.
+4. In the [ranking example](../scripts/e2e/fixtures/ranking), Entrance
+   precedes the hotter A. Reverse replaces D in fifth place. The first
+   five still include just four neighbors. Turning the graph off returns
+   Entrance alone. Reverting the one-slot rule retains direct protection.
 
 In `brain/eng/Task.md` both `[[Runbook]]` and `[run](../ops/Runbook.md)`
 can reach `brain/ops/Runbook.md`. This counts as one other brain source

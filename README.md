@@ -132,6 +132,37 @@ In this repo during development, use `./scripts/memovault.sh` instead.
 
 Canonical agent contract: `SKILL.md`.
 
+### Which result comes first?
+
+A single full-text match stays first, even next to a hotter note. With
+several matches, graph recall protects up to three strong hits, starting
+with exact titles or filenames without the extension. If none qualify,
+it keeps the first full-text hit. With no match it returns nothing.
+
+For example, only Entrance contains `GatewayTest77`. It links to A, B, C
+and D. Reverse links back to Entrance. The default five results are
+Entrance, A, B, C and Reverse. The reverse-only slot moves D to sixth.
+It uses an existing graph position, so total one-hop coverage can stay
+flat. With no reverse-only candidate, D keeps its position.
+
+From the repository root, try the [six-note fixture](scripts/e2e/fixtures/ranking)
+in a disposable vault. The last command skips the graph scan and returns
+Entrance alone.
+
+```bash
+(
+  sample=$(mktemp -d) || exit 1
+  trap 'rm -rf "$sample"' EXIT
+  cp -R scripts/e2e/fixtures/ranking/brain "$sample/" || exit 1
+  export AGENT_MEMO_VAULT="$sample"
+  ./scripts/memovault.sh recall "GatewayTest77" --limit 10
+  ./scripts/memovault.sh recall "GatewayTest77" --no-graph
+)
+```
+
+See the [ranking rules](docs/ARCHITECTURE.md#one-command-graph-view)
+and [isolated comparison](docs/DEVELOPMENT.md#comparing-local-versions).
+
 ## Always-on memory protocol
 
 Injected adapters tell agents to:

@@ -87,7 +87,7 @@ The native installer also sets up the vault and agent rules.
 # From a verified checkout. No flags selects all supported agents.
 ./install/install.sh
 ./install/install.sh --register-vault   # optional: register vault in Obsidian for browsing
-./install/install.sh --verify           # read-only health check
+./install/install.sh --verify           # check installation structure
 ```
 
 Useful variants:
@@ -143,8 +143,35 @@ Injected adapters tell agents to:
    health / efficacy / before-after. Read `summary=` first. Prefer hints
    `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
    `high_kind_other`.
-   `cite_rate` is deprecated. Confirm before any rewrite. To refresh embedded protocol text,
-   rerun the adapter installer separately.
+   `cite_rate` is deprecated. Confirm before any rewrite.
+
+### Check installed agent instructions
+
+Upgrading the skill preserves agent rules. An older block can still pass
+`--verify`, which checks installation structure. From a verified copy of
+the installed version whose installer lists `--check-protocol` in `--help`,
+compare the instructions on disk with the packaged templates offline.
+
+```bash
+./install/install.sh --check-protocol --agent codex
+./install/install.sh --check-protocol --all
+```
+
+Omitting the selector checks all ten targets. Prefer a single target if
+you use only one agent. Keep `--check-protocol` in the command because
+`--all` alone installs adapters.
+
+- Exit 0 covers `current`, Claude `inline_current` and Pi or Trae `native`.
+- Exit 1 means a known older revision (`stale`), an unrecognized change
+  (`drift`), a missing injection (`missing`) or damaged markers (`invalid`).
+- Exit 2 means unsafe or unreadable input, an unavailable comparison,
+  invalid arguments or a problem with the reference files. The highest
+  code wins across targets.
+
+Every row says `runtime=unverified`. Confirm actual loading in a fresh
+client session. For `stale`, follow the [local preview and rollback
+steps](docs/INSTALL.md#refresh-embedded-instructions) before approving a
+change. Review `drift` manually to preserve local edits.
 
 ### Optional recall tracing (v0.11.0, #3)
 

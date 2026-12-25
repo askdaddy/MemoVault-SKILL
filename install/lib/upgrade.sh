@@ -33,10 +33,10 @@ JS
 
 mm_validate_release_tree() {
   local tree="$1" file
-  local links
+  local special
   [ -d "$tree" ] && [ ! -L "$tree" ] || return 1
-  links="$(find "$tree" -type l -print)" || return 1
-  [ -z "$links" ] || return 1
+  special="$(find "$tree" ! -type d ! -type f -print)" || return 1
+  [ -z "$special" ] || return 1
   mm_is_full_tree "$tree" && [ -x "$tree/scripts/memovault.sh" ] &&
     [ "$(mm_version_of "$tree")" = "${RELEASE_TAG#v}" ] &&
     [ "$(awk '/^version: / {print $2}' "$tree/SKILL.md")" = "${RELEASE_TAG#v}" ] ||
@@ -49,6 +49,7 @@ mm_validate_release_tree() {
   for file in install/install.sh install/lib/resolve.sh scripts/lib/fs.sh scripts/lib/obs.sh; do
     [ -s "$tree/$file" ] || return 1
   done
+  mm_validate_protocol_package "$tree" || return 1
   if grep -Fq 'lib/access.awk' "$tree/scripts/lib/obs.sh"; then
     [ -s "$tree/scripts/lib/access.awk" ] || return 1
   fi

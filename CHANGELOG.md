@@ -13,6 +13,31 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- Check installed agent instructions offline with the installer option
+  `--check-protocol`. Compare one or all ten targets, distinguish known
+  older revisions from local changes and report safe next steps. Client
+  loading remains unverified until checked in a fresh session.
+- Package protocol revisions r1 through r4 and validate current and
+  historical templates with `./scripts/release.sh check-protocol` and
+  the release metadata checks.
+
+### Changed
+
+- Validate required protocol files before replacing an installation with
+  a package that supports the check. Keep older packages compatible and
+  preserve existing agent rules on stable upgrades.
+- Document structural verification, local previews and rollback separately.
+  Clarify Copilot managed blocks and Claude-only inline installation.
+
+### Fixed
+
+- Recognize an in-place installation even when directory names contain
+  parent segments. This prevents copying a source tree over itself.
+- Check path components before following parent segments and report
+  catalog read failures separately from changes to agent instructions.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

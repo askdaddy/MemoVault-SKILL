@@ -57,7 +57,8 @@ mm_cache_repo_path() {
 mm_read_env_vault_default() {
   local envf="${1:-}" line
   [ -f "$envf" ] || { printf ''; return 0; }
-  line="$(grep -E '^export AGENT_MEMO_VAULT=' "$envf" 2>/dev/null | head -1)" || true
+  line="$(grep -m 1 '^export AGENT_MEMO_VAULT=' "$envf" 2>/dev/null)" ||
+    { [ "$?" = 1 ] || return 1; }
   [ -n "$line" ] || { printf ''; return 0; }
   # Forms: ${AGENT_MEMO_VAULT:-/path} or ${AGENT_MEMO_VAULT:-"$HOME/..."} etc.
   case "$line" in

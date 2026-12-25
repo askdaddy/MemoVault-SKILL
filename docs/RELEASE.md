@@ -15,6 +15,44 @@ Docker with the `debian:13` image. The packaged runtime remains local.
 3. Run `./scripts/release.sh check`, inspect the diff and test the candidate.
    Review and merge it. Obtain the full **merge commit** from remote main.
 
+## Maintain protocol revisions
+
+From the repository root run `./scripts/release.sh check-protocol` to
+validate packaged references offline, even with pending `[Unreleased]`
+notes. Expect `protocol_catalog=ok` and exit 0. This check requires no
+tag, publication, installation or agent refresh. The full release
+metadata check also validates these files. To inspect an installation,
+use the [installer check](INSTALL.md#installed-protocol-revisions).
+
+The catalog at `install/adapters/protocol.tsv` has four tab-separated
+columns without a header. Each row records the revision, `body` or a
+non-native agent name, the path relative to `install/adapters/`, and
+the lowercase SHA-256 of that file. The initial r1 through r4 bodies
+correspond to v0.10.0, v0.11.0, v0.11.1 and v0.12.0, respectively.
+
+- A skill version bump alone leaves the catalog unchanged. Verify that
+  standard adapters still match their previous protocol revisions.
+- A change to `_protocol.md` advances the expected revision for all eight
+  standard adapters. A change to one header advances only that target.
+  Each target inherits the last registered body and header until changed.
+  Native discovery and exact Claude inline copies have no adapter revision.
+- Before editing a current template, copy its exact bytes into `history/`
+  under its previous revision, for example `history/r4.md` for the shared
+  body or `history/r1-codex.md` for the original Codex header. Retain the
+  header filename extension, including `.mdc` for Cursor. Point the old row
+  at that copy, preserving its original digest. Keep older history.
+- After editing, append rows for changed components only, using the next
+  revision number for the batch and the current template paths. Compute
+  each digest with `shasum -a 256` or `sha256sum`. Review the catalog diff
+  and run the offline check again. Test the affected and unaffected
+  adapters against isolated fixtures.
+
+An unregistered change, missing or damaged reference, duplicate entry or
+ambiguous rendering must fail validation. Stop and restore or correct the
+package. Never regenerate historical digests to accept changed samples.
+Packages advertising the check must include its assets before replacement
+during an upgrade. Older packages keep their existing compatibility checks.
+
 ## Release identity
 
 Enable [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)

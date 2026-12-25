@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Sourced by run.sh. Only the disposable installer renders historical bodies.
+
+protocol_check() {
+  local want="$1" label="$2" rc=0
+  shift 2
+  rows="$("$installer" "$@" 2>&1)" || rc=$?
+  assert_eq "$want" "$rc" "protocol $label exit"
+  case "$rows" in
+    *"$root"*|*PrivateFixture*|*PrivateText*|*'## Memory protocol'*)
+      e2e_fail "protocol $label" "private data in diagnostics"
+      rows="" ;;
+  esac
+}
+
+protocol_row() {
+  printf 'agent=%s kind=%s skill_version=%s expected=%s detected=%s status=%s reason=%s next=%s runtime=unverified\n' \
+    "$1" "$2" "$version" "$3" "$4" "$5" "$6" "$7"
+}
+
+protocol_snapshot() {
+  {
+    find "$root" -print
+    find "$HOME" -exec ls -ld {} +
+    find "$root" -type f -exec cksum {} +
+  } | LC_ALL=C sort | cksum
+}
+
+# Exercise the release staging gate without resolving a tag or using a network.
+protocol_release_gate() (
+  . "$src/install/targets.sh"
+  . "$src/install/lib/resolve.sh"
+  . "$src/install/lib/catalog.sh"
+  . "$src/install/lib/upgrade.sh"
+  RELEASE_TAG="v$version"
+  mm_validate_release_tree "$candidate"
+)
+
+protocol_suite() {
+  local root="$E2E_ROOT/PrivateFixture" vault rows before version flag now rev damage
+  local -x HOME="$root/tmp/../home 中文 # & test" TMPDIR="$root/tmp" AGENT_MEMO_VAULT="$root/ambient"
+  local -x MEMOVAULT_SOURCE="$HOME/.agents/skills/memovault" MEMOVAULT_DEV_REPO="$root/missing"
+  local src="$MEMOVAULT_SOURCE" codex="$HOME/.codex/AGENTS.md" candidate="$root/package"
+  local installer="$src/install/install.sh" adapters="$src/install/adapters"
+  local claude="$HOME/.claude/skills/memovault/SKILL.md" cursor="$HOME/.cursor/rules/memovault.mdc"
+  local begin='<!-- begin memovault -->' end='<!-- end memovault -->'
+  vault="$root/PrivateFixture vault & files"
+  mkdir -p "$TMPDIR" "$HOME"
+  "$E2E_REPO/install/install.sh" --all --vault "$vault" >/dev/null ||
+    { e2e_fail "protocol fixture install"; return; }
+  version="$(cat "$src/VERSION")"
+  now="$(cat "$codex")"
+  protocol_check 0 "fresh install" --check-protocol --all
+  assert_eq 8 "$(printf '%s\n' "$rows" | grep -c ' status=current ')" "protocol fresh adapters"
+  "$installer" --source-only >/dev/null || { e2e_fail "protocol self install"; return; }
+  assert_file "$src/install/lib/protocol.sh" "same directory with parent segments retains installer"
+
+  # A failed reader may already have produced plausible output.
+  mkdir -p "$root/bin"
+  local -x PROTOCOL_AWK
+  PROTOCOL_AWK="$(command -v awk)"
+  cat > "$root/bin/awk" <<'AWK'
+#!/usr/bin/env bash
+if [ "$1" = -v ] && [ "$2" = a=codex ]; then
+  "$PROTOCOL_AWK" "$@"
+  exit 66
+fi
+exec "$PROTOCOL_AWK" "$@"
+AWK
+  chmod +x "$root/bin/awk"
+  PATH="$root/bin:$PATH" protocol_check 2 "failed catalog read" --check-protocol --agent codex
+  assert_contains "$rows" 'status=unavailable reason=catalog_read_failed' "protocol rejects partial read"
+  ln -s "$TMPDIR" "$root/link"
+  protocol_check 2 "link before parent segment" --check-protocol --source "$root/link/../home 中文 # & test/.agents/skills/memovault"
+  assert_contains "$rows" 'reason=source_unavailable' "protocol does not collapse unsafe paths"
+
+  # Render seven old files, retaining one current block with private outer text.
+  for rev in r1 r2 r3; do
+    cp "$adapters/history/$rev.md" "$adapters/_protocol.md" ||
+      { e2e_fail "protocol missing fixture $rev"; return; }
+    case "$rev" in
+      r1) set -- --all ;;
+      r2) set -- --agent cline ;;
+      r3) set -- --agent gemini ;;
+    esac
+    "$installer" --force "$@" >/dev/null || { e2e_fail "protocol render $rev"; return; }
+  done
+  cp "$E2E_REPO/install/adapters/_protocol.md" "$adapters/_protocol.md"
+  printf 'PrivateText%s\nPrivateText' "$now" > "$codex"
+  printf 'exit 91\n' >> "$src/env.sh"
+  if rows="$("$installer" --verify)"; then
+    assert_contains "$rows" "verify: OK" "verify still accepts old protocols"
+  else
+    e2e_fail "verify no longer accepts old protocols"
+  fi
+  mv "$vault" "$root/offline"
+  before="$(protocol_snapshot)"
+  protocol_check 1 "default all" --check-protocol
+  assert_eq "$(
+    protocol_row claude skill r4 r1 stale historical preview_stdout
+    protocol_row pi native na na native shared_source check_client
+    protocol_row codex agents r4 r4 current exact none
+    protocol_row opencode agents r4 r1 stale historical preview_refresh
+    protocol_row crush agents r4 r1 stale historical preview_refresh
+    protocol_row gemini agents r4 r3 stale historical preview_refresh
+    protocol_row cline rules r4 r2 stale historical preview_stdout
+    protocol_row cursor rules r4 r1 stale historical preview_stdout
+    protocol_row trae native na na native shared_source check_client
+    protocol_row copilot agents r4 r1 stale historical preview_refresh
+  )" "$rows" "protocol ordered, private records for 7 stale, 1 current and 2 native targets"
+  MEMOVAULT_SOURCE="$root/missing" protocol_check 0 "single" --source "$src" --check-protocol --agent codex
+  assert_eq "$(protocol_row codex agents r4 r4 current exact none)" "$rows" "protocol exact managed block"
+  for flag in --verify --upgrade --refresh-protocol --stdout --force --source-only --dry-run --inline \
+      --register-vault --reset-env --no-pull --force-fs --help --check-protocol; do
+    protocol_check 2 "reject $flag" "$flag" --check-protocol --agent codex
+    protocol_check 2 "reject trailing $flag" --check-protocol --agent codex "$flag"
+  done
+  protocol_check 2 "mutually exclusive targets" --check-protocol --agent codex --all
+  protocol_check 2 "duplicate agent" --check-protocol --agent pi --agent codex
+  protocol_check 2 "duplicate all" --check-protocol --all --all
+  protocol_check 2 "duplicate source" --check-protocol --source "$src" --source "$src"
+  protocol_check 2 "unknown agent" --check-protocol --agent PrivateText
+  protocol_check 2 "missing agent" --check-protocol --agent
+  protocol_check 2 "vault override" --check-protocol --vault "$vault"
+  assert_contains "$rows" 'reason=invalid_arguments' "protocol rejected option diagnostic"
+  protocol_check 2 "absent source" --check-protocol --source "$root/missing"
+  assert_contains "$rows" 'reason=source_unavailable' "protocol cannot compare missing source"
+  assert_eq "$before" "$(protocol_snapshot)" "protocol no changes to HOME, source or vault"
+
+  cp -R "$src" "$candidate" || { e2e_fail "protocol package fixture"; return; }
+  if protocol_release_gate; then
+    e2e_pass "protocol staging accepts intact release"
+  else
+    e2e_fail "protocol staging rejected intact release"
+  fi
+  mv "$candidate/install/lib/protocol.sh" "$root/withheld"
+  assert_exit_nonzero "protocol staging rejects missing checker" protocol_release_gate
+  mv "$root/withheld" "$candidate/install/lib/protocol.sh"
+  printf 'PrivateText\n' >> "$candidate/install/adapters/history/r1.md"
+  assert_exit_nonzero "protocol staging rejects changed history" protocol_release_gate
+  before="$(protocol_snapshot)"
+  assert_exit_nonzero "protocol offline upgrade rejects changed history" \
+    env MEMOVAULT_DEV_REPO="$candidate" "$installer" --upgrade --no-pull --force
+  assert_eq "$before" "$(protocol_snapshot)" "protocol bad upgrade leaves installation untouched"
+
+  cp "$src/SKILL.md" "$claude"
+  protocol_check 0 "inline" --check-protocol --agent claude
+  assert_eq "$(protocol_row claude skill na na inline_current inline_exact none)" "$rows" "protocol exact inline"
+  printf 'PrivateText\n' >> "$claude"
+  before="$(protocol_snapshot)"
+  protocol_check 1 "inline edit" --check-protocol --agent claude
+  assert_eq "$(protocol_row claude skill r4 unknown drift unrecognized review)" "$rows" "protocol inline edit needs review"
+  assert_eq "$before" "$(protocol_snapshot)" "protocol drift leaves private files untouched"
+  sed 's/alwaysApply: true/alwaysApply: false/' "$cursor" > "$root/disabled"
+  mv "$cursor" "$root/official"
+  cp "$root/disabled" "$cursor"
+  protocol_check 1 "disabled rule" --check-protocol --agent cursor
+  assert_contains "$rows" 'status=drift' "protocol changed Cursor header"
+  mv "$root/official" "$cursor"
+  rows="$(cat "$cursor")"
+  printf '%s' "$rows" > "$cursor"
+  protocol_check 1 "old file without final newline" --check-protocol --agent cursor
+  assert_contains "$rows" 'status=drift' "protocol only recognizes exact old bytes"
+  printf '%s\n' "$now" | sed '/^## MemoVault/s/$/ /' > "$codex"
+  protocol_check 1 "header edit" --check-protocol --agent codex
+  assert_contains "$rows" 'status=drift' "protocol header edit with intact body"
+  printf '%s\n' "$now" | sed '/^## Memory protocol/s/$/ /' > "$codex"
+  protocol_check 1 "body edit" --check-protocol --agent codex
+  assert_contains "$rows" 'status=drift' "protocol body edit with intact header"
+  for damage in partial reversed duplicate malformed binary; do
+    case "$damage" in
+      partial) printf '%s\n' "$begin" ;;
+      reversed) printf '%s\n' "$end" "$begin" ;;
+      duplicate) printf '%s\n' "$now" "$now" ;;
+      malformed) printf '%s\n' " $begin" "$end " ;;
+      binary) printf '%s\000PrivateText\n%s\n' "$begin" "$end" ;;
+    esac > "$codex"
+    protocol_check 1 "$damage markers" --check-protocol --agent codex
+    assert_contains "$rows" 'status=invalid' "protocol $damage markers"
+  done
+  printf 'PrivateText\n' > "$codex"
+  protocol_check 1 "missing block" --check-protocol --agent codex
+  assert_contains "$rows" 'status=missing' "protocol missing block"
+  if [ "$(id -u)" != 0 ]; then
+    chmod 000 "$codex"
+    protocol_check 2 "unreadable" --check-protocol --agent codex
+    chmod 600 "$codex"
+    assert_contains "$rows" 'status=unreadable' "protocol unreadable"
+  fi
+  mv "$codex" "$root/PrivateText"
+  protocol_check 1 "missing file" --check-protocol --agent codex
+  assert_contains "$rows" 'status=missing' "protocol missing file"
+  assert_exit_nonzero "verify still rejects missing file" "$installer" --verify --vault "$root/offline" --agent codex
+  ln -s "$root/PrivateText" "$codex"
+  protocol_check 2 "mixed severity" --check-protocol --all
+  assert_contains "$rows" 'status=unsafe' "protocol symlink"
+  assert_contains "$rows" 'agent=copilot ' "protocol checks remaining agents after unsafe path"
+  mv "$HOME/.codex" "$root/unsafe"
+  mkdir -p "$root/linked"
+  printf '%s\n' "$now" > "$root/linked/AGENTS.md"
+  ln -s "$root/linked" "$HOME/.codex"
+  protocol_check 2 "linked parent" --check-protocol --agent codex
+  assert_contains "$rows" 'status=unsafe' "protocol does not follow parent symlinks"
+
+  installer="$E2E_REPO/install/install.sh"
+  printf '999.0.0\n' > "$src/VERSION"
+  protocol_check 2 "version mismatch" --check-protocol --source "$src" --agent cline
+  assert_contains "$rows" 'reason=source_mismatch' "protocol rejects version mismatch"
+  printf '%s\n' "$version" > "$src/VERSION"
+  installer="$src/install/install.sh"
+  assert_eq protocol_catalog=ok "$("$src/scripts/release.sh" check-protocol)" "protocol offline catalog"
+  printf 'PrivateText\n' >> "$adapters/history/r1.md"
+  assert_exit_nonzero "protocol reject modified history" "$src/scripts/release.sh" check-protocol
+  protocol_check 2 "invalid catalog" --check-protocol --agent cline
+  assert_contains "$rows" 'reason=catalog_invalid' "protocol refuses modified history"
+}
+protocol_suite

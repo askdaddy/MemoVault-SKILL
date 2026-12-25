@@ -80,10 +80,14 @@ scripts/
 install/
   install.sh           installer: --agent <x> | --all | --register-vault | --upgrade
   targets.sh           agent -> {path, adapter, kind} mapping
+  lib/catalog.sh       protocol revision and package validation
+  lib/protocol.sh      read-only agent instruction checks
   lib/resolve.sh       version comparison and offline tree selection
   lib/release.sh       stable release and tag resolution
   lib/upgrade.sh       backup, install, verify and recover
-  adapters/<agent>.md  per agent injection stub templates
+  adapters/<agent>.md  per agent injection stub templates (.mdc for Cursor)
+  adapters/protocol.tsv protocol revision catalog with template digests
+  adapters/history/    preserved templates for earlier revisions
 templates/
   note.md daily.md moc.md skill.md
 VERSION
@@ -126,7 +130,6 @@ a health snapshot. Prefer `summary=`, `recall_hit_rate`, token-n hit rates,
 hints `low_recall_hit_rate` / `wide_query` / `low_use` / `capture_after_miss` /
 `high_kind_other`.
 `cite_rate` and `recapture_dup` remain with their original formulas (deprecated).
-Stable upgrades preserve agent configuration. Use `--refresh-protocol --agent codex --dry-run` to preview a separate managed block update.
 
 `preflight` prints the runtime configuration followed by the skill source.
 Use `doctor` to check directory access and search availability offline.
@@ -140,6 +143,23 @@ source=<skill-directory>
 `forced=0` for older agent stubs.
 
 See `SKILL.md` for the agent facing contract and `docs/ARCHITECTURE.md` for internals.
+
+### Installer and release checks
+
+The following commands run outside the helper. Stable upgrades preserve
+agent configuration. Keep protocol changes separate from skill upgrades.
+
+- `./install/install.sh --verify` checks installation structure.
+- `./install/install.sh --check-protocol [--source DIR] [--agent NAME | --all]`
+  compares agent instructions offline. Omit the selector for all targets.
+  Every row has `runtime=unverified`. See the [status and exit codes](docs/INSTALL.md#installed-protocol-revisions).
+- `./install/install.sh --refresh-protocol --agent codex --dry-run` previews
+  one managed block locally. Obtain separate approval before refreshing.
+- `./scripts/release.sh check-protocol` validates packaged references
+  offline with pending changelog notes. A version bump alone leaves
+  revisions unchanged. Register shared body changes for all adapters and
+  header changes for the affected target only. Preserve exact history and
+  stop on missing assets. See [Maintain protocol revisions](docs/RELEASE.md#maintain-protocol-revisions).
 
 ## 5. Working process: SDD-RIPER (mandatory)
 

@@ -34,12 +34,12 @@ e2e_mk_full_tree "$E2E_ROOT/tree-a" "0.7.1"
   export HOME="$UP_HOME"
   unset AGENT_MEMO_VAULT MEMOVAULT_DEV_REPO MEMOVAULT_CACHE_REPO MEMOVAULT_SOURCE
   "$E2E_ROOT/tree-a/install/install.sh" --source-only --source "$UP_SKILL" --vault "$UP_VAULT"
-) >/tmp/mm-up-install.out 2>&1
+) >"$E2E_ROOT/mm-up-install.out" 2>&1
 rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$UP_SKILL/install/install.sh" ]; then
   e2e_pass "install copies install/ ($E2E_PHASE)"
 else
-  e2e_fail "install copies install/ ($E2E_PHASE)" "rc=$rc out=$(head -c 400 /tmp/mm-up-install.out)"
+  e2e_fail "install copies install/ ($E2E_PHASE)" "rc=$rc out=$(head -c 400 "$E2E_ROOT/mm-up-install.out")"
 fi
 
 mkdir -p "$UP_VAULT/brain/test"
@@ -62,14 +62,14 @@ printf '%s\n' "$E2E_ROOT/tree-a" > "$UP_SKILL/.source-origin"
   unset MEMOVAULT_CACHE_REPO MEMOVAULT_SOURCE
   export MEMOVAULT_DEV_REPO="$E2E_ROOT/tree-a"
   "$E2E_ROOT/tree-a/install/install.sh" --upgrade --force --no-pull --source "$UP_SKILL"
-) >/tmp/mm-up-env.out 2>&1
+) >"$E2E_ROOT/mm-up-env.out" 2>&1
 mkdir -p "$UP_VAULT/brain/test"
 printf '%s\n' --- 'aliases: [Probe]' --- found > "$UP_VAULT/brain/test/T.md"
 assert_contains "$(HOME="$UP_HOME" AGENT_MEMO_VAULT="$UP_VAULT" "$UP_SKILL/scripts/memovault.sh" read Probe)" "found" "relation runtime after upgrade"
 env_line="$(grep -E '^export AGENT_MEMO_VAULT=' "$UP_SKILL/env.sh" 2>/dev/null || true)"
 case "$env_line" in
   *"$CUSTOM_VAULT"*) e2e_pass "upgrade preserves env.sh vault ($E2E_PHASE)" ;;
-  *) e2e_fail "upgrade preserves env.sh vault ($E2E_PHASE)" "line=$env_line out=$(head -c 300 /tmp/mm-up-env.out)" ;;
+  *) e2e_fail "upgrade preserves env.sh vault ($E2E_PHASE)" "line=$env_line out=$(head -c 300 "$E2E_ROOT/mm-up-env.out")" ;;
 esac
 case "$env_line" in
   *polluted*) e2e_fail "upgrade ignores polluted AGENT_MEMO_VAULT ($E2E_PHASE)" "line=$env_line" ;;
@@ -84,12 +84,12 @@ e2e_mk_full_tree "$E2E_ROOT/tree-old" "0.1.0"
   unset AGENT_MEMO_VAULT MEMOVAULT_CACHE_REPO MEMOVAULT_SOURCE
   export MEMOVAULT_DEV_REPO="$E2E_ROOT/tree-old"
   "$E2E_ROOT/tree-a/install/install.sh" --upgrade --no-pull --source "$UP_SKILL"
-) >/tmp/mm-up-older.out 2>&1
+) >"$E2E_ROOT/mm-up-older.out" 2>&1
 orc=$?
 if [ "$orc" -ne 0 ]; then
   e2e_pass "upgrade refuses older without --force ($E2E_PHASE)"
 else
-  e2e_fail "upgrade refuses older without --force ($E2E_PHASE)" "rc=$orc out=$(head -c 300 /tmp/mm-up-older.out)"
+  e2e_fail "upgrade refuses older without --force ($E2E_PHASE)" "rc=$orc out=$(head -c 300 "$E2E_ROOT/mm-up-older.out")"
 fi
 
 # --- pick newest of two candidates ---
@@ -130,10 +130,10 @@ fi
   export MEMOVAULT_SOURCE="$UP_SKILL"
   export MEMOVAULT_DEV_REPO="$E2E_ROOT/tree-a"
   "$UP_SKILL/scripts/memovault.sh" upgrade --force --no-pull
-) >/tmp/mm-up-helper.out 2>&1
+) >"$E2E_ROOT/mm-up-helper.out" 2>&1
 hrc=$?
-if [ "$hrc" -eq 0 ] || grep -qE 'upgrade: done|forcing re-sync|already at' /tmp/mm-up-helper.out 2>/dev/null; then
+if [ "$hrc" -eq 0 ] || grep -qE 'upgrade: done|forcing re-sync|already at' "$E2E_ROOT/mm-up-helper.out" 2>/dev/null; then
   e2e_pass "helper upgrade finds installer ($E2E_PHASE)"
 else
-  e2e_fail "helper upgrade finds installer ($E2E_PHASE)" "rc=$hrc out=$(head -c 400 /tmp/mm-up-helper.out)"
+  e2e_fail "helper upgrade finds installer ($E2E_PHASE)" "rc=$hrc out=$(head -c 400 "$E2E_ROOT/mm-up-helper.out")"
 fi

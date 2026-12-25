@@ -34,7 +34,8 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 ### Fixed
 
 - Report a single `catalog_invalid` diagnostic and exit 2 when an offline
-  protocol check cannot load its required modules or functions.
+  protocol check cannot load its required modules or functions. Prevent
+  truncated function names from invoking commands on the caller's PATH.
 - Recognize an in-place installation even when directory names contain
   parent segments. This prevents copying a source tree over itself.
 - Check path components before following parent segments and report

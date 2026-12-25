@@ -53,6 +53,9 @@ mm_load_checker_module() {
   [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] && [ -s "$file" ] ||
     mm_protocol_error catalog_invalid
   unset -f "$@" || mm_protocol_error catalog_invalid
+  # The modules only define functions. A truncation just before () leaves
+  # a bare command, so disable external lookup for this load only.
+  local PATH=/dev/null || mm_protocol_error catalog_invalid
   . "$file" >/dev/null || mm_protocol_error catalog_invalid
   for fn in "$@"; do
     declare -F "$fn" >/dev/null || mm_protocol_error catalog_invalid

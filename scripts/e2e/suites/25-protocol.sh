@@ -30,6 +30,7 @@ protocol_snapshot() {
 protocol_startup_failure() {
   local mode rc
   for mode in single default all; do
+    rm -f "$io/called"
     case "$mode" in
       single)  set -- --agent codex ;;
       default) set -- ;;
@@ -49,6 +50,7 @@ protocol_startup_failure() {
 protocol_startup_suite() {
   local checker="$E2E_ROOT/checker" io="$E2E_ROOT/streams" module file original fault name before
   mkdir "$io" && cp -R "$src" "$checker" || { e2e_fail "protocol checker fixture"; return; }
+  local -x PROBE="$io/called"
   printf '%s\n' 'status=unavailable reason=catalog_invalid next=inspect runtime=unverified' > "$io/expected"
   before="$(protocol_snapshot)"
   for module in targets.sh lib/resolve.sh lib/catalog.sh lib/protocol.sh; do
@@ -90,6 +92,12 @@ protocol_startup_suite() {
     for name in "$@"; do
       sed "s/^$name()/disabled_$name()/" "$original" > "$file"
       fault="$name" protocol_startup_failure
+      # A prefix ending right before () is also a valid command.
+      sed "/^$name()/,\$d" "$original" > "$file"
+      printf '%s' "$name" >> "$file"
+      printf '%s\n' '#!/bin/sh' ': > "$PROBE"' > "$io/$name"
+      chmod +x "$io/$name"
+      PATH="$io:$PATH" fault="prefix-$name" protocol_startup_failure
     done
     cp "$original" "$file"
   done
@@ -97,9 +105,6 @@ protocol_startup_suite() {
   # Truncate just before the final entry. Neither a command on PATH nor a
   # function already defined at interpreter startup can fill in the blank.
   sed '/^mm_check_protocol()/,$d' "$original" > "$file"
-  local -x PROBE="$io/called"
-  printf '%s\n' '#!/bin/sh' ': > "$PROBE"' > "$io/mm_check_protocol"
-  chmod +x "$io/mm_check_protocol"
   PATH="$io:$PATH" fault=command protocol_startup_failure
   printf '%s\n' 'mm_check_protocol() { : > "$PROBE"; }' > "$io/env"
   BASH_ENV="$io/env" fault=inherited protocol_startup_failure

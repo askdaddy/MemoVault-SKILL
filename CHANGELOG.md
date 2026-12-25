@@ -32,6 +32,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Changed
 
+- Protect direct recall hits and balance outgoing and incoming neighbors
+  within existing graph positions. Keep the default limit and the
+  full-text-only order unchanged (#42).
+
 - Validate required protocol files before replacing an installation with
   a package that supports the check. Keep older packages compatible and
   preserve existing agent rules on stable upgrades.

@@ -15,6 +15,9 @@ mm_protocol_args() {
         [ "$source_set" = 0 ] || return 1
         case "${2:-}" in ""|-*) return 1 ;; esac
         source_set=1; SOURCE="$2"; shift ;;
+      --source-spelling)
+        [ -z "$spelling" ] || return 1
+        case "${2:-}" in /*) spelling="$2"; shift ;; *) return 1 ;; esac ;;
       *) return 1 ;;
     esac
     shift
@@ -52,6 +55,11 @@ mm_protocol_path() {
       [ -x "$prefix" ] || { printf unreadable; return; }
     fi
   done
+  if [ "${2:-}" = directory ]; then
+    [ -d "$1" ] && [ -x "$1" ] || { printf unsafe; return; }
+    printf ready
+    return
+  fi
   [ -f "$prefix" ] || { printf unsafe; return; }
   [ -r "$prefix" ] || { printf unreadable; return; }
   printf ready
@@ -96,6 +104,14 @@ mm_protocol_source() {
       VAULT="${stored:-$VAULT}" ;;
     *) mm_protocol_error source_unavailable ;;
   esac
+
+  # Only an explicit spelling of this directory can change rendering.
+  # Check its components before testing identity. Never read a second tree.
+  if [ -n "$spelling" ]; then
+    [ "$(mm_protocol_path "$spelling" directory)" = ready ] || mm_protocol_error spelling_unavailable
+    [ "$spelling" -ef "$SOURCE" ] || mm_protocol_error spelling_mismatch
+    [ "$spelling" != "$SOURCE" ] || spelling=""
+  fi
 }
 
 # agent, kind, expected and detected are local to mm_protocol_one.
@@ -111,6 +127,7 @@ mm_protocol_result() {
 
 mm_protocol_one() {
   local agent="$1" kind expected=unknown detected=unknown actual state bounds rows rev header body rc next
+  local render_source
   kind="$(mm_target_kind "$agent")" || mm_protocol_error catalog_invalid
   if [ "$kind" = native ]; then
     expected=na; detected=na
@@ -153,28 +170,43 @@ mm_protocol_one() {
     esac
   fi
 
-  while read -r rev header body; do
-    (mm_compose "$header" "$body") > "$work/rendered" ||
-      { mm_protocol_result unavailable render_failed inspect; return; }
-    cmp -s "$work/rendered" "$actual"
-    rc=$?
-    [ "$rc" != 1 ] || continue
-    [ "$rc" = 0 ] || { mm_protocol_result unavailable comparison_failed inspect; return; }
-    detected="$rev"
-    if [ "$rev" = "$expected" ]; then
-      mm_protocol_result current exact none
-    else
-      next=preview_stdout
-      [ "$kind" != agents ] || next=preview_refresh
-      mm_protocol_result stale historical "$next"
-    fi
-    return
-  done <<< "$rows" || { mm_protocol_result unavailable catalog_read_failed inspect; return; }
+  # Exhaust exact matches (including history) before explaining drift.
+  for render_source in "$SOURCE" "$spelling"; do
+    [ -n "$render_source" ] || break
+    while read -r rev header body; do
+      (
+        SOURCE="$render_source"
+        HELPER="$SOURCE/scripts/memovault.sh"
+        mm_compose "$header" "$body"
+      ) > "$work/rendered" || { mm_protocol_result unavailable render_failed inspect; return; }
+      cmp -s "$work/rendered" "$actual"
+      rc=$?
+      [ "$rc" != 1 ] || continue
+      [ "$rc" = 0 ] || { mm_protocol_result unavailable comparison_failed inspect; return; }
+      if [ "$render_source" != "$SOURCE" ]; then
+        if [ "$rev" = "$expected" ]; then
+          mm_protocol_result drift source_spelling_current review
+        else
+          mm_protocol_result drift source_spelling_historical review
+        fi
+        return
+      fi
+      detected="$rev"
+      if [ "$rev" = "$expected" ]; then
+        mm_protocol_result current exact none
+      else
+        next=preview_stdout
+        [ "$kind" != agents ] || next=preview_refresh
+        mm_protocol_result stale historical "$next"
+      fi
+      return
+    done <<< "$rows" || { mm_protocol_result unavailable catalog_read_failed inspect; return; }
+  done
   mm_protocol_result drift unrecognized review
 }
 
 mm_check_protocol() (
-  local selection="" skill_version item rc result=0
+  local selection="" spelling="" skill_version item rc result=0
   export LC_ALL=C
   mm_protocol_args "$@" || mm_protocol_error invalid_arguments
   command -v cmp >/dev/null || mm_protocol_error comparison_failed

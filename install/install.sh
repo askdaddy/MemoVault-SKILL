@@ -14,7 +14,8 @@ mm_note() { printf '%s\n' "$*"; }
 CHECK_PROTOCOL=0
 for arg in "$@"; do
   case "$arg" in
-    --check-protocol|--check-protocol=*) CHECK_PROTOCOL=1; exec 2>/dev/null; break ;;
+    --check-protocol|--check-protocol=*|--source-spelling|--source-spelling=*)
+      CHECK_PROTOCOL=1; exec 2>/dev/null; break ;;
   esac
 done
 
@@ -106,7 +107,8 @@ Usage:
              [--source-only] [--register-vault] [--inline] [--verify]
              [--upgrade [--version X.Y.Z]]
              [--agent <name> ... | --all]
-  install.sh --check-protocol [--source <dir>] [--agent <name> | --all]
+  install.sh --check-protocol [--source <dir>] [--source-spelling <dir>]
+             [--agent <name> | --all]
 
   With no flags, defaults to --all (install source + inject every supported
   agent). Run from a verified checkout or installed tree.
@@ -139,6 +141,10 @@ Options:
                      Preview stale managed blocks with --refresh-protocol
                      --agent NAME --dry-run, standalone files with
                      --stdout --agent NAME. Review drift manually.
+  --source-spelling <dir>
+                     with --check-protocol only, try an original absolute
+                     spelling of the same source directory to explain drift.
+                     A match still requires review (exit 1).
   --upgrade          install the latest stable GitHub Release, keeping configuration
   --version X.Y.Z    select a published release with --upgrade
   --no-pull          offline mode using complete local trees (also MEMOVAULT_DEV_REPO)

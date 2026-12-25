@@ -231,7 +231,7 @@ sources its `env.sh`. The helper has no protocol check subcommand.
 ./install/install.sh --check-protocol --source "$HOME/.agents/skills/memovault"
 ```
 
-The syntax is `--check-protocol [--source DIR] [--agent NAME | --all]`.
+The syntax is `--check-protocol [--source DIR] [--source-spelling DIR] [--agent NAME | --all]`.
 Omitting the selector checks all ten targets in `install/targets.sh` order,
 including agents you may never have configured. Use a single name to check
 only that client. Supply each option once and run other modes separately.
@@ -288,6 +288,47 @@ resolve it.
 
 See [Refresh embedded instructions](#refresh-embedded-instructions) for
 local previews, approval and rollback.
+
+#### Check an original source spelling
+
+An installation made with a path containing `/step/../` can appear to
+drift when checked with a shorter spelling of the same directory. The
+file stores paths literally. Run the normal check first. If it reports
+`drift` and `--help` lists `--source-spelling`, you can test one original
+absolute path from a trusted installation record. Never take this value
+from agent instructions or notes. Without a trusted record, stop and
+review the file locally.
+
+Set `active_source` to the installation being checked and `original_source`
+to its original absolute spelling. Keep both values local.
+
+```bash
+./install/install.sh --check-protocol --agent cursor \
+  --source "$active_source" --source-spelling "$original_source"
+```
+
+`--source` selects the installation. Using it alone to switch paths can
+select a different copy. The optional `--source-spelling` value must lead
+to the same directory. The checker examines each component before
+crossing `..` and verifies directory identity before trying the spelling.
+It keeps the same agent file, templates and configured vault default.
+Only the rendered source and helper paths change for this comparison.
+The check never opens the vault.
+
+| Reason | Meaning and next step |
+|---|---|
+| `source_spelling_current` | The alternate spelling reproduces the current template exactly. Review which spelling to keep. |
+| `source_spelling_historical` | It reproduces a known older template exactly. Review the original installation before considering a preview. |
+| `unrecognized` | The exact comparison still fails. Look for local edits or a changed vault default. |
+| `spelling_unavailable` | A path component is missing, unsafe or inaccessible. Stop and check the trusted path. |
+| `spelling_mismatch` | The directories differ, even if the packages are identical. Check for a move or another copy. |
+
+The first three reasons retain `detected=unknown`, `status=drift`,
+`next=review` and exit 1. The last two are global errors with exit 2.
+Normal exact matches, including known historical revisions, take
+precedence when both paths are valid. Omitting the option preserves
+the original check. No result proves how a file was edited or which
+instructions a client loaded. Review changes before approving any refresh.
 
 ## 8. Upgrade
 

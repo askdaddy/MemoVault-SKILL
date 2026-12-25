@@ -15,6 +15,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Explain protocol drift with `--check-protocol --source-spelling DIR`
+  when a trusted original path names the same installation and reproduces
+  a current or historical template exactly. Keep exit 1 and manual review.
 - Check installed agent instructions offline with the installer option
   `--check-protocol`. Compare one or all ten targets, distinguish known
   older revisions from local changes and report safe next steps. Client

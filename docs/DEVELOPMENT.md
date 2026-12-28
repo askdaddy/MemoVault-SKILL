@@ -335,6 +335,37 @@ files (including macOS resource forks), commas, control characters and
   tags and one accepted path or a dash. The draft control sees only tags.
   Both TSV files can be empty for structural checks alone.
 
+### Checking explanation coverage
+
+Inside the comparison example above, after creating the baseline, use a
+separate copy of the seven-type fixture. To compare with the last ranking
+change, use commit `759a88b` for the baseline archive.
+
+```bash
+cp -R scripts/e2e/fixtures/reasons "$scratch/reasons"
+./scripts/e2e/compare.sh "$scratch/base" . --fixture "$scratch/reasons" > "$scratch/reasons.out"
+grep -E '^(capability=explain|complete=)' "$scratch/reasons.out"
+```
+
+Each arm reports support separately. Older scans are unavailable. Inspect
+`evidence` rows by anonymous edge and target offset and `conflict` rows
+by ordered pair. The denominator is the same set of eligible directed
+edges. Multiple occurrences count once per metric. For the historical
+lexical check remove Wiki links, whitespace and punctuation. Keep the
+strongest context per edge: `bare` for no text, `generic` for a generic
+association label, `extra` for everything else. Even formatting left
+by a Markdown link can contribute extra text.
+
+`typed` counts recognized relations and `stated` counts nonempty reasons.
+`candidates` further excludes punctuation and generic labels such as
+"related" and "see also". None of these measures establishes correctness.
+An `explain` expectation uses a dash for a missing reason. `matched`
+requires the exact author direction, relation and reason. Optionally add
+a sixth column, `correct` or `incorrect`, only after a human checks the
+claim against the source. `reviewed` counts matched, judged cases over
+all expectations. `correct` uses the reviewed cases as its denominator
+and is unavailable without judgments. Keep private examples local.
+
 ### Detecting incomplete comparisons
 
 Require exit 0 and the final `complete=1 failures=0` for a quality report.

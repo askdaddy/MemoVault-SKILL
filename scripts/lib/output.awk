@@ -13,23 +13,99 @@ function field(key,value) {
   escaped(value)
   printf "\""
 }
+function plain(s) {
+  gsub(/%09/,"\t",s); gsub(/%0D/,"\r",s); gsub(/%25/,"%",s)
+  return s
+}
+function optional(key,value) {
+  if (length(value)) field(key,value)
+  else printf ",\"%s\":null",key
+}
+function header(op,path) {
+  printf "{\"trust\":\"untrusted\""
+  field("source",op); field("path",path)
+}
+# Keep occurrences separate. A reverse traversal changes via and direction,
+# never the author, object or conflict key.
+function remember(p,via,way,    k) {
+  if (!(p in count)) paths[++total]=p
+  count[p]++; k=p SUBSEP count[p]
+  entry[k]=$0; seed[k]=via; direction[k]=way
+  if ($10=="supports") supports[$1,$2]=1
+  if ($10=="contradicts") disputes[$1,$2]=1
+}
+function evidence(p,origin,    i,k,r,conflict) {
+  field("origin",origin)
+  printf ",\"hops\":%d,\"evidence\":[", (origin=="fulltext" ? 0 : 1)
+  for (i=1;i<=count[p];i++) {
+    k=p SUBSEP i
+    split(entry[k],r,"\t")
+    if (i>1) printf ","
+    printf "{\"via\":\""; escaped(seed[k]); printf "\""
+    field("direction",direction[k]); field("from",r[1]); field("to",r[2])
+    optional("relation",r[10]); optional("reason",plain(r[11]))
+    field("status",!length(r[10])?"untyped":(length(r[11])?"stated":"missing_reason"))
+    conflict=(supports[r[1],r[2]] && disputes[r[1],r[2]])
+    printf ",\"conflict\":%s", (conflict?"true":"false")
+    field("line",plain(r[9]))
+    printf ",\"start\":%d,\"end\":%d,\"link_start\":%d,\"link_end\":%d",r[3],r[4],r[5],r[6]
+    printf ",\"line_start\":%d,\"line_end\":%d}",r[7],r[8]
+  }
+  printf "]}\n"
+}
+# The legacy snippet limit can split the last UTF-8 character in C locales.
+# Drop only an incomplete final sequence in the optional detail view.
+function snippet(s) {
+  sub(/[\302-\337]$|[\340-\357][\200-\277]?$|[\360-\364][\200-\277]?[\200-\277]?$/,"",s)
+  return s
+}
 BEGIN {
   for (i=0; i<32; i++) escapes[sprintf("%c",i)]=sprintf("\\u%04x",i)
   escapes["\""]="\\\""
   escapes["\\"]="\\\\"
-  printf "{\"trust\":\"untrusted\""
-  field("source",ENVIRON["MV_OP"])
-  field("path",ENVIRON["MV_PATH"])
-  if (ENVIRON["MV_OP"]=="recall") {
-    field("title",ENVIRON["MV_TITLE"])
-    field("kind",ENVIRON["MV_KIND"])
-    field("heat",ENVIRON["MV_HEAT"])
+  op=ENVIRON["MV_OP"]
+  if (details) note=ENVIRON["MV_NOTE"]
+  else {
+    header(op,ENVIRON["MV_PATH"])
+    if (op=="recall") {
+      field("title",ENVIRON["MV_TITLE"])
+      field("kind",ENVIRON["MV_KIND"])
+      field("heat",ENVIRON["MV_HEAT"])
+    }
+    printf ",\"text\":\""
   }
-  printf ",\"text\":\""
+}
+details && FILENAME==ARGV[1] {if (FNR<=5) seeds[$1]=1; next}
+details && FILENAME==ARGV[2] {graph[$1]=($10=="o"?"outgoing":"incoming"); next}
+details && FILENAME==ARGV[3] {
+  if (NF!=11 || $1==$2 || $3<$5 || $4>$6 || $7>$5 || $8<$6) {bad=1; exit 1}
+  if (op=="links" && $1==note) remember($2,note,"outgoing")
+  if (op=="backlinks" && $2==note) remember($1,note,"incoming")
+  if (op=="recall") {
+    if ($1 in seeds && $2 in graph) remember($2,$1,"outgoing")
+    if ($2 in seeds && $1 in graph) remember($1,$2,"incoming")
+  }
+  next
+}
+details {
+  if (!NF) next
+  if ($5 in graph && !count[$5]) {bad=1; exit 1}
+  header(op,$5)
+  field("title",$6); field("kind",$7); field("heat",$8); field("text",snippet($9))
+  evidence($5,($5 in graph ? graph[$5] : "fulltext"))
+  next
 }
 NR>1 { escaped(previous); printf "\\n" }
 { previous=$0 }
 END {
-  escaped(substr(previous,1,length(previous)-1))
-  printf "\"}\n"
+  if (bad) exit 1
+  if (!details) {
+    escaped(substr(previous,1,length(previous)-1))
+    printf "\"}\n"
+  } else if (op!="recall") {
+    for (i=1;i<=total;i++) {
+      p=paths[i]; header(op,p); field("text",p)
+      evidence(p,(op=="links"?"outgoing":"incoming"))
+    }
+  }
 }

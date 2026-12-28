@@ -278,7 +278,7 @@ Retrieve:
   snip search "<query>" [--tag t] [--limit N]
   snip get "<desc>" [--set name=value]
   snip rm "<desc>" --yes
-  recall [--json] <query> [--agent NAME] [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
+  recall [--json [--explain]] <query> [--agent NAME] [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
                                 flags may precede <query>
   cite <ref> [--trace T.A]      record use, optionally tied to a recall
   Trace IDs use a fresh task T and an attempt A (ASCII letters, digits, _ or -).
@@ -301,8 +301,9 @@ Retrieve:
                                 recall hit@k gate on fixture cases
 
 Graph:
-  backlinks <note>              notes linking to this note
-  links <note>                  notes this note links to
+  backlinks [--json --explain] <note>  notes linking to this note
+  links [--json --explain] <note>      notes this note links to
+  --explain includes untrusted author evidence. Backlinks keep the original direction.
   orphans                       notes with no incoming links
   unresolved                    missing local references
 
@@ -325,10 +326,19 @@ main() {
   [ -n "$sub" ] || { mm_usage; exit 0; }
   shift
 
-  local MM_JSON=0
+  local MM_JSON=0 MM_EXPLAIN=0
   case "$sub" in
-    read|search|recall)
+    read|search|recall|links|backlinks)
       if [ "${1:-}" = --json ]; then MM_JSON=1; shift; fi ;;
+  esac
+  case "$sub" in
+    links|backlinks)
+      if [ "$MM_JSON" = 1 ] && [ "${1:-}" = --explain ]; then
+        MM_EXPLAIN=1; shift
+      elif [ "$MM_JSON" = 1 ]; then
+        mm_die "$sub: --json requires --explain"
+      fi
+      [ "$#" = 1 ] && [[ "$1" != --* ]] || mm_die "usage: $sub [--json --explain] <note>" ;;
   esac
   case "$sub" in
     version|--version|check-update|upgrade|preflight|doctor|help|-h|--help|eval|observe|bench) ;;

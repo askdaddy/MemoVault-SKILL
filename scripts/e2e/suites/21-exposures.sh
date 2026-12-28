@@ -135,3 +135,34 @@ balanced_exposure_suite() {
   assert_eq "$before" "$(cksum "$log")" "evaluation never records exposures"
 }
 balanced_exposure_suite
+
+explained_recall_suite() {
+  local E2E_VAULT="$E2E_ROOT/explained-recall" log dir ranked plain out full graph
+  cp -R "$HERE/fixtures/ranking" "$E2E_VAULT"
+  dir="$E2E_VAULT/brain/lab"
+  log="$E2E_VAULT/.memovault/ledger.log"
+  plain="$(e2e_mm recall --json GatewayTest77)"
+  ranked="$(e2e_mm recall --json --explain GatewayTest77 --trace Detail.a)"
+  assert_eq "$plain" "$(printf '%s\n' "$ranked" | sed 's/,"origin":.*/}/')" "explanations leave ranked payload unchanged"
+  assert_contains "$(tail -1 "$log")" ':1:foooi ' "post-swap attribution"
+  assert_contains "$(printf '%s\n' "$ranked" | tail -1)" '"origin":"incoming","hops":1,"evidence":[{"via":"brain/lab/Entrance.md"' "final reverse slot"
+  assert_eq 2 "$(grep -c 'event=recall ' "$log")" "one event per recall"
+  assert_eq "$(printf '%s\n' "$ranked" | head -1)" "$(e2e_mm recall --json --explain --no-graph GatewayTest77)" "zero hops without a graph"
+  printf '%s\n' 'TeamToken [[Two]]' '- supports | [[Joint]] | Trial one.' > "$dir/One.md"
+  printf '%s\n' 'TeamToken' '- requires | [[Joint]] | Step two.' > "$dir/Two.md"
+  printf '%s\n' '- contradicts | [[One]] | Later observation.' > "$dir/Joint.md"
+  printf '%s\n' --- 'kind: raw' --- 'TeamToken [[Joint]]' > "$dir/Hidden.md"
+  printf '%s\n' '[[Joint]]' > "$dir/Unmatched.md"
+  out="$(e2e_mm recall --json --explain TeamToken)"
+  full="$(printf '%s\n' "$out" | grep '"origin":"fulltext"')"
+  graph="$(printf '%s\n' "$out" | grep '"origin":"outgoing"')"
+  assert_eq 2 "$(printf '%s\n' "$full" | grep -c '"hops":0,"evidence":\[\]')" "text hits borrow no graph reasons"
+  assert_eq 3 "$(printf '%s\n' "$graph" | awk -F '"via":' '{print NF-1}')" "two seeds and mutual direction retained"
+  assert_contains "$graph" '"direction":"incoming","from":"brain/lab/Joint.md","to":"brain/lab/One.md"' "original reverse authorship"
+  assert_contains "$graph" '"via":"brain/lab/Two.md","direction":"outgoing"' "second supporting seed"
+  case "$out" in
+    *Hidden*|*Unmatched*|*'"conflict":true'*) e2e_fail "unrelated or inverted evidence" ;;
+    *) e2e_pass "only eligible supporting pairs" ;;
+  esac
+}
+explained_recall_suite

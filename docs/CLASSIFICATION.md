@@ -83,6 +83,33 @@ Rules:
 - CLI commands use `kind: snippet` under `brain/snippets/` (or `snip new`).
   Default `recall` / `search` skip them; retrieve with `snip search` / `snip get`.
 
+### Relation types
+
+Read the line as a statement by the source about the target. Use a dash,
+a lowercase type, a pipe, one supported Wiki or relative Markdown link,
+a second pipe and a reason. Keep it on one line.
+
+| Type | What the source says about the target |
+|---|---|
+| `requires` | I need this prerequisite. |
+| `implements` | I carry out this specification or procedure. |
+| `supports` | My evidence backs this claim. |
+| `contradicts` | My evidence conflicts with this claim. |
+| `example` | I illustrate this concept. |
+| `extends` | I add a step or a result to this work. |
+| `related` | We share a specific context. Explain the connection. |
+
+```markdown
+- supports | [[Runbook#restore|steps]] | All 18 records matched after replay.
+- requires | [token](../ops/Token.md#issue) |
+```
+
+The second example names a prerequisite with no reason. A display alias
+or a pipe in the reason never splits the link. Unknown types, incomplete
+delimiters and multiple links on one line leave resolved links untyped.
+Older links still work. Add context as you revisit notes. There is no need
+to copy each link to its target. Only `supersede` changes replacement status.
+
 ## 4. Domains
 
 A domain is a stable area of knowledge. Examples: `engineering`, `product`,

@@ -15,6 +15,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Inspect author-written relations, supporting passages and byte ranges
+  with `--json --explain` on recall, links and backlinks. Compare explanation
+  coverage on isolated snapshots without changing recall ranks (#43).
 - Compare local recall versions on the same isolated corpus with a
   development-only graph fixture, ranking and discovery reports, and
   paired ring and dense latency measurements (#41).

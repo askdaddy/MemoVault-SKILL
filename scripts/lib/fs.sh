@@ -727,6 +727,9 @@ mmfs_recall_ranked() {
         esac
         shift 2
         ;;
+      --explain)
+        [ "$MM_JSON" = 1 ] && [ "$MM_EXPLAIN" = 0 ] || mm_die "recall: use --json --explain once"
+        MM_EXPLAIN=1; shift ;;
       --no-graph) use_graph=0; shift ;;
       --include-superseded) include_superseded=1; shift ;;
       --*) mm_die "recall: unknown flag $1" ;;
@@ -912,6 +915,12 @@ mmfs_recall_ranked() {
   titles="$(printf '%s\n' "$ranked" | awk -F'	' '{ printf "%s%s", (NR>1?",":""), $6 }')"
   top_tok="$(printf '%s' "$titles" | tr ' \t\r\n' '_')"
   mmfs_log_recall "$trace" "$ranked" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
+  if [ "$MM_EXPLAIN" = 1 ]; then
+    printf '%s\n' "$ranked" | mm_explain recall "" "$tmpa" "$tmpb"
+    local result=$?
+    mmfs_rank_cleanup
+    return "$result"
+  fi
   printf '%s\n' "$ranked" | while IFS='	' read -r _sc _hs _ks _upd fpath title kind heat snippet; do
     [ -n "$fpath" ] || continue
     if [ "$MM_JSON" = 1 ]; then
@@ -959,7 +968,11 @@ mmfs_tag() {
 mmfs_note_edges() {
   local file
   file="$(mmfs_locate "$2")" && [ -f "$file" ] || mm_die "note not found: $2"
-  mm_rel_project "$1" "${file#"$MM_VAULT"/}"
+  if [ "$MM_EXPLAIN" = 1 ]; then
+    mm_explain "$sub" "${file#"$MM_VAULT"/}" /dev/null /dev/null </dev/null
+  else
+    mm_rel_project "$1" "${file#"$MM_VAULT"/}"
+  fi
 }
 
 mmfs_backlinks() { mmfs_note_edges in "$1"; }

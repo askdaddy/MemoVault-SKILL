@@ -84,11 +84,33 @@ function resolve(src,syntax,raw,    s,p) {
   if (!length(p)) {state="missing"; reason="not-found"; return ""}
   return p
 }
-function emit(src,pos,syntax,raw,label,    frag,i,to) {
+function emit(src,pos,syntax,raw,label,first,last,    frag,i,to) {
   i=index(raw,"#")
   if (i) {frag=substr(raw,i+1); raw=substr(raw,1,i-1)}
   to=resolve(src,syntax,raw)
   print "v1",src,syntax,pos,pos+length(raw),field(raw),field(label),field(frag),state,to,reason
+  if (proof!="" && state=="resolved" && src!=to) {
+    target[++saved]=to; lo[saved]=pos; hi[saved]=pos+length(raw)
+    begin[saved]=first; finish[saved]=last
+  }
+}
+# Optional occurrence stream. Do not change the eleven v1 columns used
+# for relocation. Parse outside the native link, never inside its label.
+function evidence(src,s,offset,    j,left,right,type,why) {
+  if (!saved) return
+  sub(/\r$/,"",s)
+  if (links==1) {
+    left=trim(substr(s,1,begin[1]-1))
+    right=trim(substr(s,finish[1]+1))
+    if (left ~ /^-[ \t]+(requires|implements|supports|contradicts|example|extends|related)[ \t]*\|$/ &&
+        substr(right,1,1)=="|") {
+      sub(/^-[ \t]+/,"",left); sub(/[ \t]*\|$/,"",left)
+      type=left; why=trim(substr(right,2))
+    }
+  }
+  for (j=1;j<=saved;j++)
+    print src,target[j],lo[j],hi[j],offset+begin[j]-1,offset+finish[j],
+          offset,offset+length(s),field(s),type,field(why) >proof
 }
 function runlen(s,i,c,    j) {
   j=i
@@ -106,7 +128,7 @@ function endpair(s,i,left,right,    j,x,d) {
   }
   return 0
 }
-function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,tail,n) {
+function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,tail,n,firstByte) {
   # Strip blockquote markers only for fence detection. Offsets use the original.
   mark=s; depth=0
   while (sub(/^ ? ? ?>[ \t]?/,"",mark)) depth++
@@ -145,15 +167,18 @@ function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,t
       # Use the actual first non-space byte, independent of preceding matches.
       a=i+2
       while (substr(s,a,1) ~ /[ \t]/) a++
-      if (!skip) emit(src,offset+a-1,"wiki",trim(x),label)
+      links++
+      if (!skip) emit(src,offset+a-1,"wiki",trim(x),label,i,j)
       i=j; continue
     }
     label=substr(s,i+1,j-i-1)
     if (substr(s,j+1,1)=="[" && (k=endpair(s,j+1,"[","]"))) {
+      links++
       if (!skip) print "v1",src,"md",offset+i-1,offset+i-1,"",field(label),"","unsupported","","reference"
       i=k; continue
     }
     if (substr(s,j+1,1)!="(") {i=j;continue}
+    firstByte=i; links++
     a=j+2
     while (substr(s,a,1) ~ /[ \t]/) a++
     if (substr(s,a,1)=="<") {
@@ -180,7 +205,7 @@ function scan(src,s,offset,    i,j,k,r,a,x,dest,label,mark,c,l,stop,skip,depth,t
     i=r+RLENGTH-1
     if (skip) continue
     if (label ~ /[][]/) print "v1",src,"md",offset+a-1,offset+k-1,field(substr(s,a,k-a)),field(label),"","unsupported","","nested"
-    else emit(src,offset+a-1,"md",substr(s,a,k-a),label)
+    else emit(src,offset+a-1,"md",substr(s,a,k-a),label,firstByte,i)
   }
 }
 function readnote(src,    f,ln,s,rc,fm,off,m,parts,k,bytes,t,a) {
@@ -239,8 +264,12 @@ END {
     for (key in aliases) if (!(key in names) && key !~ /[[:cntrl:]]/) print key,aliases[key] >catalog
     close(catalog)
   }
+  if (explain) proof=ENVIRON["MV_PROOF"]
   for (row=1;row<=lines;row++) {
     if (prev!=file[row]) {prev=file[row];fence=""}
+    links=saved=0
     scan(file[row],body[row],start[row])
+    if (proof!="") evidence(file[row],body[row],start[row])
   }
+  if (proof!="" && close(proof)>0) fail("cannot write link evidence")
 }

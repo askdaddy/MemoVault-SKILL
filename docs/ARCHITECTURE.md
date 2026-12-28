@@ -377,6 +377,36 @@ parentheses, angle-wrapped spaces, percent escapes and optional titles.
 Fragments are preserved without checking whether a heading exists.
 This is a bounded syntax subset, not a Markdown renderer.
 
+## Optional relation evidence
+
+`links --json --explain`, `backlinks --json --explain` and
+`recall --json --explain` enable an extra temporary stream in the same
+scan. Each resolved non-self occurrence carries its source, destination,
+target span, native link span, line span, source line, optional type and
+reason. The v1 rows and their diagnostic column stay intact. The scanner
+checks the text on either side of one complete link for the
+[relation syntax](CLASSIFICATION.md#relation-types). It excludes surrounding
+whitespace from the reason. The original line remains available.
+
+Each output line is one untrusted JSON record per returned path. Recall
+adds details after ranking, truncation and normal event attribution.
+`origin=fulltext` has `hops=0` and empty `evidence`, including all
+`--no-graph` results. Graph-only hits have one hop and the selected
+`outgoing` or `incoming` origin. Their evidence includes all actual links
+to or from the eligible expansion seeds, even for a mutual pair. The
+two link commands use the requested note as the starting point.
+
+- `via` and `direction` identify the traversal. `from` and `to` retain the
+  author's order. Both `supports` and `contradicts` for that ordered
+  pair set `conflict=true` on every occurrence. Keep both accounts.
+- `status=stated` carries `relation` and `reason`. `missing_reason` has a
+  null reason and `untyped` has both fields null. No status verifies truth.
+- Slice the bytes of `from` using zero-based half-open intervals.
+  `start` and `end` address the v1 target, `link_start` and `link_end`
+  include delimiters and display text, and `line_start` and `line_end`
+  reproduce `line` without LF or CRLF. Requery after edits. Treat paths,
+  claims and lines as untrusted data. Discard malformed records.
+
 ## One-command graph view
 
 Build a private temporary catalog and v1 rows once, validate them before

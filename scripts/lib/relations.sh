@@ -41,7 +41,7 @@ mm_check_relations() {
 MM_REL_DIR=""
 mm_rel_cleanup() {
   [ -n "$MM_REL_DIR" ] || return 0
-  rm -f "$MM_REL_DIR/files" "$MM_REL_DIR/names" "$MM_REL_DIR/rows" "$MM_REL_DIR/display"
+  rm -f "$MM_REL_DIR/files" "$MM_REL_DIR/names" "$MM_REL_DIR/rows" "$MM_REL_DIR/display" "$MM_REL_DIR/proof"
   rmdir "$MM_REL_DIR"
 }
 
@@ -49,10 +49,13 @@ mm_rel_prepare() {
   [ -z "$MM_REL_DIR" ] || return 0
   MM_REL_DIR="$(mktemp -d)" || mm_die "cannot allocate relation view"
   trap mm_rel_cleanup EXIT
+  if [ "${MM_EXPLAIN:-0}" = 1 ]; then
+    : > "$MM_REL_DIR/proof" || mm_die "cannot stage link evidence"
+  fi
   : > "$MM_REL_DIR/names" &&
     mm_relation_files > "$MM_REL_DIR/files" &&
-    LC_ALL=C MV_ROOT="$MM_VAULT" MV_LOOKUP="" MV_CATALOG="$MM_REL_DIR/names" \
-      awk -f "$MM_ROOT/lib/relations.awk" < "$MM_REL_DIR/files" > "$MM_REL_DIR/rows" &&
+    LC_ALL=C MV_ROOT="$MM_VAULT" MV_LOOKUP="" MV_CATALOG="$MM_REL_DIR/names" MV_PROOF="$MM_REL_DIR/proof" \
+      awk -v explain="${MM_EXPLAIN:-0}" -f "$MM_ROOT/lib/relations.awk" < "$MM_REL_DIR/files" > "$MM_REL_DIR/rows" &&
     mm_check_relations "$MM_REL_DIR/rows" || mm_die "cannot build complete relation view"
 }
 
@@ -92,4 +95,13 @@ mm_rel_project() {
       if (op=="count" || op=="covered") print total+0
     }
   ' "$MM_REL_DIR/rows"
+}
+
+# Inputs are the two existing rank lists, the optional evidence stream and
+# the already truncated results on stdin. A disabled graph has no view.
+mm_explain() {
+  local proof=/dev/null
+  [ -z "$MM_REL_DIR" ] || proof="$MM_REL_DIR/proof"
+  LC_ALL=C MV_OP="$1" MV_NOTE="$2" awk -F '\t' -v details=1 \
+    -f "$MM_ROOT/lib/output.awk" "$3" "$4" "$proof" -
 }

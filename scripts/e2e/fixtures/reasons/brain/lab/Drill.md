@@ -1,0 +1,15 @@
+DrillNeedle
+- requires | [[RequiresCase#step|reference]] | Fetch the signing ticket before starting the restore.
+- requires | [reference](RequiresBare.md#step) |
+- implements | [reference](ImplementsCase.md#step) | This script performs every checkpoint in the procedure.
+- implements | [[ImplementsBare#step|reference]] |
+- supports | [[SupportsCase#step|reference]] | The drill recovered all records with the documented settings.
+- supports | [reference](SupportsBare.md#step) |
+- contradicts | [reference](ContradictsCase.md#step) | The measured delay exceeded the stated ten second bound.
+- contradicts | [[ContradictsBare#step|reference]] |
+- example | [[ExampleCase#step|reference]] | This trace shows the documented timeout in a batch restore.
+- example | [reference](ExampleBare.md#step) |
+- extends | [reference](ExtendsCase.md#step) | The new procedure adds a checksum after the restore.
+- extends | [[ExtendsBare#step|reference]] |
+- related | [[RelatedCase#step|reference]] | Both guides use the same batch identifier for reconciliation.
+- related | [reference](RelatedBare.md#step) |

@@ -180,7 +180,16 @@ scan() (
   mm_die() { exit 1; }
   . scripts/lib/path.sh && . scripts/lib/relations.sh && . scripts/lib/fs.sh || exit 1
   mm_path_start eval
+  MM_EXPLAIN=0
+  if [ "${2:-}" = evidence ]; then MM_EXPLAIN=1; fi
   mm_rel_prepare
+  if [ "$MM_EXPLAIN" = 1 ]; then
+    if [ -f "$MM_REL_DIR/proof" ]; then
+      cp "$MM_REL_DIR/proof" "$PWD/proof" || exit 1
+    else
+      printf 'unavailable\n' > "$PWD/proof" || exit 1
+    fi
+  fi
   sort "$MM_REL_DIR/files" | while IFS= read -r path; do
     [[ "$path" = brain/* ]] || continue
     file="$MM_VAULT/$path"
@@ -279,7 +288,7 @@ collect() {
   controls "$dir" && cp -R "$fixture/." "$dir/vault/" &&
     chmod -R u+rwX "$dir/vault" &&
     [ "$(fingerprint "$dir/vault")" = "$corpus" ] &&
-    scan "$dir" > "$dir/graph" || return 1
+    scan "$dir" evidence > "$dir/graph" || return 1
   awk -F '\t' '$1=="node"{if(NF!=5) exit 1; print $2} END{if(!NR)exit 1}' "$dir/graph" > "$dir/paths" &&
     [ -s "$dir/paths" ] || return 1
   : > "$dir/data" || return 1
@@ -318,7 +327,8 @@ compare() {
     [ "$(fingerprint "$fixture")" = "$corpus" ] || return 1
   failure=invalid_records
   awk -f "$here/compare.awk" "$root/base/graph" "$fixture/queries.tsv" \
-    "$fixture/expect.tsv" "$root/base/data" "$root/candidate/data" || return 1
+    "$fixture/expect.tsv" "$root/base/data" "$root/candidate/data" \
+    "$root/base/proof" "$root/candidate/proof" || return 1
   printf 'complete=1 failures=0\n'
 }
 

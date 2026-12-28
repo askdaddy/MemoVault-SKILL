@@ -74,7 +74,12 @@ FILENAME==ARGV[2] {
 }
 FILENAME==ARGV[3] {
   a=resolve($2); b=resolve($3)
-  if ($1=="explain" && NF==5 && edge[a,b] && length($4) && length($5)) explanations++
+  if ($1=="explain" && (NF==5 || NF==6) && edge[a,b] && length($4) && length($5)) {
+    if (NF==6 && $6!="correct" && $6!="incorrect") reject()
+    subject[++explanations]=a; object[explanations]=b
+    relation[explanations]=$4; why[explanations]=($5=="-"?"":$5)
+    review[explanations]=$6
+  }
   else if ($1=="path" && NF==4 && linked[a,b] && linked[b,resolve($4)] && a!=resolve($4) && !linked[a,resolve($4)]) paths++
   else if ($1=="draft" && NF==5) {
     drafts++; d="d" drafts
@@ -83,6 +88,72 @@ FILENAME==ARGV[3] {
   } else reject()
   next
 }
+# Use the strongest occurrence for each eligible ordered pair. The old
+# lexical test removes Wiki links even when the new parser has no type.
+function clean(s) {
+  gsub(/[[:punct:][:space:]]|：|·|、|。|，|；|（|）|「|」|！|？/,"",s)
+  return tolower(s)
+}
+function generic(s) {return s=="related" || s=="相关" || s=="关联"}
+function unescape(s) {
+  gsub(/%09/,"\t",s); gsub(/%0D/,"\r",s); gsub(/%25/,"%",s)
+  return s
+}
+function occurrence(side,    a,b,k,l,level,t,r,tag,substantive) {
+  if ($0=="unavailable") {unsupported[side]=1; return}
+  if (NF!=11 || $3!~/^[0-9]+$/ || $4<=$3) reject()
+  if (!($1 in ids) || !($2 in ids)) return
+  a=ids[$1]; b=ids[$2]
+  if (!edge[a,b]) reject()
+  k=side SUBSEP a SUBSEP b
+  l=unescape($9); gsub(/\[\[[^]]*\]\]/,"",l); l=clean(l)
+  level=(!length(l) ? 1 : (generic(l) ? 2 : 3))
+  if (level>context[k]) context[k]=level
+  t=$10; r=unescape($11)
+  if (length(t) && t!~/^(requires|implements|supports|contradicts|example|extends|related)$/) reject()
+  if (!length(t) && length(r)) reject()
+  occurrences[k]++
+  if (length(t)) typed[k]=1
+  if (length(r)) stated[k]=1
+  if (t=="supports") posEdge[k]=1
+  if (t=="contradicts") negEdge[k]=1
+  tag=clean(r)
+  substantive=(length(tag)>0 && !generic(tag) && tag!="seealso" && tag!="参见")
+  if (substantive) specific[k]=1
+  matched[side,a,b,t,"r:" r]=1
+  printf "evidence=%s from=n%d to=n%d start=%d end=%d typed=%d stated=%d candidate=%d\n",side,a,b,$3,$4,(length(t)>0),(length(r)>0),substantive
+}
+function explanation(side,    a,b,i,k,missing,other,t,s,c,m,f,checked,ok,hit,correct) {
+  if (unsupported[side]) {
+    printf "capability=explain arm=%s status=unavailable reason=not_implemented edges=%d cases=%d\n",side,forward,explanations
+    return
+  }
+  for (a=1;a<=n;a++) for (b=1;b<=n;b++) if (edge[a,b]) {
+    k=side SUBSEP a SUBSEP b
+    if (!occurrences[k]) reject()
+    if (context[k]==1) missing++
+    if (context[k]==2) other++
+    t+=typed[k]; s+=stated[k]; c+=specific[k]
+    if (occurrences[k]>1) m++
+    if (posEdge[k] && negEdge[k]) {
+      f++
+      printf "conflict=%s from=n%d to=n%d\n",side,a,b
+    }
+  }
+  for (i=1;i<=explanations;i++) {
+    hit=matched[side,subject[i],object[i],relation[i],"r:" why[i]]+0
+    ok+=hit
+    if (review[i]!="" && hit) {
+      checked++
+      if (review[i]=="correct") correct++
+    }
+    printf "expectation=%s id=e%d match=%d\n",side,i,hit
+  }
+  printf "capability=explain arm=%s status=measured edges=%d bare=%s generic=%s extra=%s typed=%s stated=%s candidates=%s multiple=%s conflicts=%s matched=%s reviewed=%s correct=%s\n",side,forward,ratio(missing,forward),ratio(other,forward),ratio(forward-missing-other,forward),ratio(t,forward),ratio(s,forward),ratio(c,forward),ratio(m,forward),ratio(f,forward),ratio(ok,explanations),ratio(checked,explanations),ratio(correct,checked)
+}
+
+FILENAME==ARGV[6] {occurrence("base"); next}
+FILENAME==ARGV[7] {occurrence("candidate"); next}
 {
   m=(FILENAME==ARGV[4] ? 1 : 3)+($3=="on")
   q=$2
@@ -312,6 +383,6 @@ END {
   discovery("tags"); discovery("graph"); discovery("equal")
   cold()
   printf "capability=related status=unavailable reason=not_implemented hidden=%d drafts=%d\n",one,drafts
-  printf "capability=explain status=unavailable reason=not_implemented cases=%d\n",explanations
+  explanation("base"); explanation("candidate")
   printf "capability=two_hop status=unavailable reason=not_implemented cases=%d\n",paths
 }

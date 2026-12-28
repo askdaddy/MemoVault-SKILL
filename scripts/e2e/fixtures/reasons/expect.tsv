@@ -1,0 +1,14 @@
+explain	brain/lab/Drill.md	brain/lab/RequiresCase.md	requires	Fetch the signing ticket before starting the restore.
+explain	brain/lab/Drill.md	brain/lab/RequiresBare.md	requires	-
+explain	brain/lab/Drill.md	brain/lab/ImplementsCase.md	implements	This script performs every checkpoint in the procedure.
+explain	brain/lab/Drill.md	brain/lab/ImplementsBare.md	implements	-
+explain	brain/lab/Drill.md	brain/lab/SupportsCase.md	supports	The drill recovered all records with the documented settings.
+explain	brain/lab/Drill.md	brain/lab/SupportsBare.md	supports	-
+explain	brain/lab/Drill.md	brain/lab/ContradictsCase.md	contradicts	The measured delay exceeded the stated ten second bound.
+explain	brain/lab/Drill.md	brain/lab/ContradictsBare.md	contradicts	-
+explain	brain/lab/Drill.md	brain/lab/ExampleCase.md	example	This trace shows the documented timeout in a batch restore.
+explain	brain/lab/Drill.md	brain/lab/ExampleBare.md	example	-
+explain	brain/lab/Drill.md	brain/lab/ExtendsCase.md	extends	The new procedure adds a checksum after the restore.
+explain	brain/lab/Drill.md	brain/lab/ExtendsBare.md	extends	-
+explain	brain/lab/Drill.md	brain/lab/RelatedCase.md	related	Both guides use the same batch identifier for reconciliation.
+explain	brain/lab/Drill.md	brain/lab/RelatedBare.md	related	-

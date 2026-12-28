@@ -75,3 +75,32 @@ identity_suite() {
   assert_eq "$(cat "$target")" "$(e2e_mm read brain/x/Restore.md)" "explicit path wins"
 }
 identity_suite
+
+# Enabling the side stream must leave every v1 column byte-identical.
+relation_proof_suite() (
+  local MM_VAULT="$E2E_ROOT/span" MM_ROOT="$E2E_REPO/scripts" MM_EXPLAIN=1 a before lo hi
+  mm_die() { exit 1; }
+  . "$MM_ROOT/lib/path.sh"
+  . "$MM_ROOT/lib/relations.sh"
+  mkdir -p "$MM_VAULT/brain/lab"
+  a="$MM_VAULT/brain/lab/A.md"
+  printf '%s\r\n' 'Header' '- supports | [[B#part|the label]] | Same result.' > "$a"
+  printf '%s' '- requires | [入口](B.md#step) | Keep the original label.' >> "$a"
+  touch "$MM_VAULT/brain/lab/B.md"
+  mm_path_start links
+  mm_relations > "$MM_VAULT/original" || exit 1
+  mm_rel_prepare
+  cmp "$MM_VAULT/original" "$MM_REL_DIR/rows" || exit 1
+  awk -F '\t' 'NF!=11 || $11!="-" {exit 1} END{if (NR!=2) exit 1}' "$MM_REL_DIR/rows" || exit 1
+  local from to link_lo link_hi line_lo line_hi line kind why count=0
+  while IFS=$'\t' read -r from to lo hi link_lo link_hi line_lo line_hi line kind why; do
+    count=$((count+1))
+    [ "$(dd if="$a" bs=1 skip="$line_lo" count="$((line_hi-line_lo))" 2>/dev/null)" = "$line" ] || exit 1
+    before="$(dd if="$a" bs=1 skip="$lo" count="$((hi-lo))" 2>/dev/null)"
+    [ "$before" = "$(sed -n "${count}p" "$MM_REL_DIR/rows" | cut -f6)" ] || exit 1
+    before="$(dd if="$a" bs=1 skip="$link_lo" count="$((link_hi-link_lo))" 2>/dev/null)"
+    [ "$line" = "- $kind | $before | $why" ] || exit 1
+  done < "$MM_REL_DIR/proof"
+  [ "$count" = 2 ]
+)
+if relation_proof_suite; then e2e_pass "v1 and exact occurrence spans"; else e2e_fail "v1 and exact occurrence spans"; fi

@@ -179,3 +179,40 @@ relocate_suite
 relocate_boundaries
 relocate_failures
 assert_eq yes "$relocate_complete" "relocation suite complete"
+
+# Relocation edits the original target spans only. Recompute the positions
+# with a new command after each move, including the no-newline final line.
+evidence_move_suite() {
+  local E2E_VAULT="$E2E_ROOT/evidence-move" a b back result expected
+  mkdir -p "$E2E_VAULT/brain"/{ops,lab}
+  a="$E2E_VAULT/brain/lab/Pilot.md"
+  b="$E2E_VAULT/brain/ops/Plan.md"
+  expected="$E2E_ROOT/evidence-expected"
+  printf '%s\r\n' --- 'title: Plan' 'custom: unchanged' --- > "$b"
+  move_body() {
+    printf '%s\r\n' --- 'tags: [keep]' --- "- supports | [[$1#part|guide]] | Observed 8 | 9."
+    printf '%s' "- example | [same label]($2#step) | Trial 2 used Plan."
+  }
+  move_body Plan ../ops/Plan.md > "$a"
+  e2e_mm move Pilot brain/lab/archive/ >/dev/null
+  a="$E2E_VAULT/brain/lab/archive/Pilot.md"
+  move_body Plan ../../ops/Plan.md > "$expected"
+  assert_eq yes "$(if cmp -s "$expected" "$a"; then echo yes; fi)" "move source preserves evidence bytes"
+  assert_contains "$(e2e_mm links --json --explain Pilot)" '"from":"brain/lab/archive/Pilot.md","to":"brain/ops/Plan.md"' "new source"
+  e2e_mm move Plan brain/ref/ >/dev/null
+  move_body Plan ../../ref/Plan.md > "$expected"
+  assert_eq yes "$(if cmp -s "$expected" "$a"; then echo yes; fi)" "move target preserves reason and fragment"
+  e2e_mm rename Plan Revised >/dev/null
+  move_body Revised ../../ref/Revised.md > "$expected"
+  assert_eq yes "$(if cmp -s "$expected" "$a"; then echo yes; fi)" "rename preserves original reason and CRLF"
+  printf '%s\r\n' --- 'title: Revised' 'custom: unchanged' --- > "$expected"
+  assert_eq yes "$(if cmp -s "$expected" "$E2E_VAULT/brain/ref/Revised.md"; then echo yes; fi)" "only the target title changes"
+  back="$(e2e_mm backlinks --json --explain Revised)"
+  assert_contains "$back" '"from":"brain/lab/archive/Pilot.md","to":"brain/ref/Revised.md"' "new canonical pair"
+  assert_contains "$back" '"relation":"supports","reason":"Observed 8 | 9."' "Wiki evidence after relocation"
+  assert_contains "$back" '"relation":"example","reason":"Trial 2 used Plan."' "Markdown evidence after relocation"
+  touch "$E2E_VAULT/brain/ref/Occupied.md"
+  assert_exit_nonzero "rename conflict" e2e_mm rename Revised Occupied
+  assert_eq "$back" "$(e2e_mm backlinks --json --explain Revised)" "conflict preserves all evidence"
+}
+evidence_move_suite

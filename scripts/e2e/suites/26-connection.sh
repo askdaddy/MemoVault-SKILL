@@ -39,7 +39,8 @@ connection_suite() {
   assert_contains "$out" 'drafts=tags top3=1/1 top5=1/1 precision3=1/6 displayed_precision=1/3 abstained=1/2 false_returns=0/1' "cold start denominators"
   assert_contains "$out" 'capability=explain arm=candidate status=measured edges=3' "explain coverage uses fixed directed edges"
   assert_contains "$out" 'typed=1/3 stated=1/3 candidates=1/3 multiple=1/3 conflicts=0/3 matched=1/1 reviewed=0/1 correct=unavailable' "judged cases are separate from coverage"
-  assert_eq 2 "$(printf '%s\n' "$out" | grep -c 'status=unavailable reason=not_implemented')" "future capabilities are not passes"
+  assert_contains "$out" "capability=related status=not_measured mode=--related" "dedicated association mode"
+  assert_eq 1 "$(printf '%s\n' "$out" | grep -c 'status=unavailable reason=not_implemented')" "future capabilities are not passes"
   assert_eq 'complete=1 failures=0' "$(printf '%s\n' "$out" | tail -1)" "comparison complete"
   case "$out" in
     *IngressKey*|*Gateway*|*brain/*|*"$work"*) e2e_fail "comparison spilled input" ;;

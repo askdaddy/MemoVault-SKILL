@@ -278,6 +278,9 @@ Retrieve:
   snip search "<query>" [--tag t] [--limit N]
   snip get "<desc>" [--set name=value]
   snip rm "<desc>" --yes
+  related --json <note> [--limit 1..5]     inspect unlinked candidates
+  related --json --draft [--limit 1..5]    read up to 16384 UTF-8 bytes from stdin
+                                read-only suggestions, verify before linking
   recall [--json [--explain]] <query> [--agent NAME] [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
                                 flags may precede <query>
   cite <ref> [--trace T.A]      record use, optionally tied to a recall
@@ -368,6 +371,7 @@ main() {
     daily:append) mmfs_daily_append "${1:-}" ;;
     search)       MM_SEARCH_OBS=1 mmfs_search "$@" ;;
     snip|snippet) mm_snip_main "$@" ;;
+    related)      . "$MM_ROOT/lib/related.sh" && mm_related "$@" ;;
     recall)       mmfs_recall "$@" ;;
     cite)         mm_cmd_access cite "$@" ;;
     feedback)     mm_obs_feedback "${1:-}" "${2:-}" ;;

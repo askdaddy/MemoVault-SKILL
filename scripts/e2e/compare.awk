@@ -294,7 +294,7 @@ function tags(i,    j,x,v,t) {
   x=split(v,t,",")
   for (j=1;j<=x;j++) {
     v=tolower(t[j]); gsub(/^[ \t"']+|[ \t"']+$/,"",v)
-    if (v=="" || leak[v] || tag[i,v]) continue
+    if (v=="" || (!historical && leak[v]) || tag[i,v]) continue
     tag[i,v]=1; term[i,++nt[i]]=v
   }
 }
@@ -311,28 +311,29 @@ function score(a,b,hide,method,    j,x,h,u,t,g,left,right) {
       x=neighbor[a,j]
       if (x!=hide && linked[b,x]) h++
     }
-    left=degree[a]-1; right=degree[b]-(b==hide)
+    left=degree[a]-(hide!=0); right=degree[b]-(b==hide)
     u=left+right-h
     g=(u?h/u:0)
   }
   return method=="tags"?t:(method=="graph"?g:(g+t)/2)
 }
 
-function discovery(method,    i,j,k,h,x,best,worst,truth,above,tied,r,c,empty,total,zero) {
+function discovery(method,    i,j,k,h,x,best,worst,truth,above,tied,r,c,empty,total,zero,earlier) {
   for (i=1;i<=n;i++) for (j=1;j<=degree[i];j++) {
     h=neighbor[i,j]; total++
     truth=score(i,h,h,method)
-    above=tied=0
+    above=tied=earlier=0
     for (k=1;k<=n;k++) {
       if (k==i || (k!=h && linked[i,k])) continue
       x=score(i,k,h,method)
       if (x>truth) above++
-      else if (x>0 && x==truth) tied++
+      else if (x>0 && x==truth) {tied++; if (k<h) earlier++}
     }
     if (!truth) zero++
     if (!truth && !above) empty++
     best=truth?above+1:0; worst=truth?above+tied:0
     printf "hidden=%s source=n%d target=n%d best=%d worst=%d\n",method,i,h,best,worst
+    if (structural) printf "control\t%s\t%d\t%d\t%d\n",method,i,h,(truth?best+earlier:0)
     for (r=3;r<=5;r+=2) {
       for (c=0;c<=1;c++) {
         if (c && domain[i]==domain[h]) continue
@@ -378,11 +379,18 @@ function cold(    i,j,k,d,x,truth,r,better,tied,shown,yes,no,errors,empty,slots,
 END {
   if (bad || !n) exit 1
   structure()
-  rankings()
+  if (!structural) rankings()
   for (i=1;i<=n;i++) tags(i)
+  if (structural) {
+    for (a=1;a<=n;a++) for (b=a+1;b<=n;b++) if (!linked[a,b]) {
+      if (score(a,b,0,"equal")>0) signals++
+    }
+    printf "unlinked_signal=%d ground_truth=unavailable\n",signals
+  }
   discovery("tags"); discovery("graph"); discovery("equal")
   cold()
-  printf "capability=related status=unavailable reason=not_implemented hidden=%d drafts=%d\n",one,drafts
+  if (structural) exit 0
+  printf "capability=related status=not_measured mode=--related hidden=%d drafts=%d\n",one,drafts
   explanation("base"); explanation("candidate")
   printf "capability=two_hop status=unavailable reason=not_implemented cases=%d\n",paths
 }

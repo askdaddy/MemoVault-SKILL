@@ -140,9 +140,9 @@ main() {
   separate "$base" "$candidate" || fail overlap
   fixture="$here/fixtures/connection"
   case "${3:-}" in
-    --fixture) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
+    --fixture|--related) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
       separate "$fixture" "$base" && separate "$fixture" "$candidate" || fail overlap ;;
-    --bench) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
+    --bench|--bench-related) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
     '') [ "$#" = 2 ] || fail usage ;;
     *) fail usage ;;
   esac
@@ -162,6 +162,17 @@ main() {
   printf 'format=mv-comparison-v1 platform=%s backend=%s\n' "$platform" "$backend" > "$root/header"
   stage "$base" "$root/base" >> "$root/header" 2>/dev/null || fail base
   stage "$candidate" "$root/candidate" >> "$root/header" 2>/dev/null || fail candidate
+  if [ "${3:-}" = --related ] || [ "${3:-}" = --bench-related ]; then
+    . "$here/association.sh" || fail driver
+    if [ "$3" = --bench-related ]; then
+      cat "$root/header"
+      related_bench "$4"
+      return $?
+    fi
+    related_report > "$root/report" 2>/dev/null || fail "$failure"
+    cat "$root/header" "$root/report"
+    return
+  fi
   if [ "${3:-}" = --bench ]; then
     cat "$root/header"
     measure "$4" 2>/dev/null
@@ -183,6 +194,9 @@ scan() (
   MM_EXPLAIN=0
   if [ "${2:-}" = evidence ]; then MM_EXPLAIN=1; fi
   mm_rel_prepare
+  if [ "${2:-}" = related ]; then
+    cp "$MM_REL_DIR/rows" "$PWD/rows" || exit 1
+  fi
   if [ "$MM_EXPLAIN" = 1 ]; then
     if [ -f "$MM_REL_DIR/proof" ]; then
       cp "$MM_REL_DIR/proof" "$PWD/proof" || exit 1

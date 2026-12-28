@@ -29,8 +29,8 @@ protocol_global_error() {
 protocol_spelling_pair() {
   local original="$1" active="$2" exact="$3" code="$4" explained
   explained="$(printf '%s\n' "$exact" | sed -E '
-    s/detected=r4 status=current reason=exact next=none/detected=unknown status=drift reason=source_spelling_current next=review/
-    s/detected=r[123] status=stale reason=historical next=preview_[a-z]+/detected=unknown status=drift reason=source_spelling_historical next=review/
+    s/detected=r5 status=current reason=exact next=none/detected=unknown status=drift reason=source_spelling_current next=review/
+    s/detected=r[1234] status=stale reason=historical next=preview_[a-z]+/detected=unknown status=drift reason=source_spelling_historical next=review/
   ')"
   protocol_check 1 "changed source" --check-protocol --source "$active"
   assert_eq "$(printf '%s\n' "$explained" | sed -E 's/source_spelling_[a-z]+/unrecognized/')" "$rows" "protocol default drift"
@@ -242,13 +242,14 @@ AWK
   protocol_spelling_suite "$fresh"
 
   # Render seven old files, retaining one current block with private outer text.
-  for rev in r1 r2 r3; do
+  for rev in r1 r2 r3 r4; do
     cp "$adapters/history/$rev.md" "$adapters/_protocol.md" ||
       { e2e_fail "protocol missing fixture $rev"; return; }
     case "$rev" in
       r1) set -- --all ;;
       r2) set -- --agent cline ;;
       r3) set -- --agent gemini ;;
+      r4) set -- --agent crush ;;
     esac
     "$installer" --force "$@" >/dev/null || { e2e_fail "protocol render $rev"; return; }
   done
@@ -264,20 +265,20 @@ AWK
   before="$(protocol_snapshot)"
   protocol_check 1 "default all" --check-protocol
   assert_eq "$(
-    protocol_row claude skill r4 r1 stale historical preview_stdout
+    protocol_row claude skill r5 r1 stale historical preview_stdout
     protocol_row pi native na na native shared_source check_client
-    protocol_row codex agents r4 r4 current exact none
-    protocol_row opencode agents r4 r1 stale historical preview_refresh
-    protocol_row crush agents r4 r1 stale historical preview_refresh
-    protocol_row gemini agents r4 r3 stale historical preview_refresh
-    protocol_row cline rules r4 r2 stale historical preview_stdout
-    protocol_row cursor rules r4 r1 stale historical preview_stdout
+    protocol_row codex agents r5 r5 current exact none
+    protocol_row opencode agents r5 r1 stale historical preview_refresh
+    protocol_row crush agents r5 r4 stale historical preview_refresh
+    protocol_row gemini agents r5 r3 stale historical preview_refresh
+    protocol_row cline rules r5 r2 stale historical preview_stdout
+    protocol_row cursor rules r5 r1 stale historical preview_stdout
     protocol_row trae native na na native shared_source check_client
-    protocol_row copilot agents r4 r1 stale historical preview_refresh
+    protocol_row copilot agents r5 r1 stale historical preview_refresh
   )" "$rows" "protocol ordered, private records for 7 stale, 1 current and 2 native targets"
   protocol_spelling_pair "$src" "$canonical" "$rows" 1
   MEMOVAULT_SOURCE="$root/missing" protocol_check 0 "single" --source "$src" --check-protocol --agent codex
-  assert_eq "$(protocol_row codex agents r4 r4 current exact none)" "$rows" "protocol exact managed block"
+  assert_eq "$(protocol_row codex agents r5 r5 current exact none)" "$rows" "protocol exact managed block"
   for flag in --verify --upgrade --refresh-protocol --stdout --force --source-only --dry-run --inline \
       --register-vault --reset-env --no-pull --force-fs --help --check-protocol; do
     protocol_check 2 "reject $flag" "$flag" --check-protocol --agent codex
@@ -320,7 +321,7 @@ AWK
   printf 'PrivateText\n' >> "$claude"
   before="$(protocol_snapshot)"
   protocol_check 1 "inline edit" --check-protocol --agent claude
-  assert_eq "$(protocol_row claude skill r4 unknown drift unrecognized review)" "$rows" "protocol inline edit needs review"
+  assert_eq "$(protocol_row claude skill r5 unknown drift unrecognized review)" "$rows" "protocol inline edit needs review"
   assert_eq "$before" "$(protocol_snapshot)" "protocol drift leaves private files untouched"
   sed 's/alwaysApply: true/alwaysApply: false/' "$cursor" > "$root/disabled"
   mv "$cursor" "$root/official"

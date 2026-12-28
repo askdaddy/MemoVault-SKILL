@@ -387,3 +387,50 @@ cell returns unavailable percentiles and makes the run nonzero. The
 same PATH, machine and load for comparisons. To check the fallback, use
 a PATH with grep and the required tools but no rg, then verify the
 reported backend.
+
+### Evaluating capture suggestions
+
+Use the same clean checkouts and scratch directory as the local comparison
+above. Set the baseline archive to the merged #43 commit `299af18`.
+Copy the synthetic task directory outside the checkouts before running.
+
+```bash
+cp -R scripts/e2e/fixtures/association/check "$scratch/check"
+./scripts/e2e/compare.sh "$scratch/base" . --related "$scratch/check"
+./scripts/e2e/compare.sh "$scratch/base" . --bench-related 100
+```
+
+The optional `trials.tsv` has eight tab-separated columns without a
+header. Supply a unique case ID, group (`note`, `draft`, `disputed`),
+canonical source path or draft title, domain, comma-separated tags,
+summary, comma-separated acceptable paths and reason label. Use a dash for
+empty fields. Keep the source of a draft out of the vault. Use the separate
+`tune` directory to select a policy. Freeze the check subjects and answers
+before testing. Labels are consumed only by the evaluator. Keep private
+fixtures local. The command reports generated IDs. Preserve the input
+digest privately with the tested revisions.
+
+- `historical_discovery` reproduces the original inline-tag control.
+  `discovery` removes tags revealing an identity. Compare like for like.
+  A signal on a currently unlinked pair is not a known missing link.
+- `--related` stages both runtimes and requires identical graphs.
+  A missing command has no product score. Each hidden trial subtracts
+  a single pair from both neighbor sets and candidate exclusions without
+  mutating shared data. Hold out every occurrence in either direction.
+  Exclude title and alias features as well as lines with links or direct
+  identity references from this exercise. Use the labeled cases to test
+  the full signal set. Report stable path order, worst and best positions
+  under ties, cross-domain hits, empty lists and individual gains/losses.
+- `simple` uses tags and neighbors with the same qualification rules.
+  `all` uses the [full scorer](ARCHITECTURE.md#related-notes-at-capture-time).
+  Single-component trials keep the qualification rules. Count distinct
+  acceptable paths in the first three. Divide by three seats per input for
+  `fixed3`, or by occupied seats for `displayed`. Count refusals over all
+  inputs and false returns over no-answer cases. `cross_errors` counts
+  cross-domain errors over all errors. Empty denominators are unavailable.
+  Disputed cases and the legacy connection example have separate totals.
+- `--bench-related` runs note and stdin modes on 100, 500 or 1000 synthetic
+  ring nodes, one warmup and 20 fresh processes per mode. Both must find
+  the planted identifier. The existing P50/P95 and failure rules apply.
+  These timings measure a synthetic workload. They say nothing about
+  real adoption, and unsupported versions have no timing baseline.

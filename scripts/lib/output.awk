@@ -65,7 +65,7 @@ BEGIN {
   escapes["\\"]="\\\\"
   op=ENVIRON["MV_OP"]
   if (details) note=ENVIRON["MV_NOTE"]
-  else {
+  else if (!related) {
     header(op,ENVIRON["MV_PATH"])
     if (op=="recall") {
       field("title",ENVIRON["MV_TITLE"])
@@ -95,14 +95,14 @@ details {
   evidence($5,($5 in graph ? graph[$5] : "fulltext"))
   next
 }
-NR>1 { escaped(previous); printf "\\n" }
-{ previous=$0 }
+!related && NR>1 { escaped(previous); printf "\\n" }
+!related { previous=$0 }
 END {
   if (bad) exit 1
-  if (!details) {
+  if (!related && !details) {
     escaped(substr(previous,1,length(previous)-1))
     printf "\"}\n"
-  } else if (op!="recall") {
+  } else if (details && op!="recall") {
     for (i=1;i<=total;i++) {
       p=paths[i]; header(op,p); field("text",p)
       evidence(p,(op=="links"?"outgoing":"incoming"))

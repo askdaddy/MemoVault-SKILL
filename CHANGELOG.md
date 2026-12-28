@@ -15,6 +15,10 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Find unlinked notes from an existing note or a bounded stdin draft with
+  read-only `related --json`. Inspect shared evidence before deciding whether
+  to link. Protocol r5 keeps the existing read budget and capture consent
+  rules. Compare hidden pairs and labeled drafts offline (#44).
 - Inspect author-written relations, supporting passages and byte ranges
   with `--json --explain` on recall, links and backlinks. Compare explanation
   coverage on isolated snapshots without changing recall ranks (#43).

@@ -1,0 +1,18 @@
+c01	draft	Mirror alignment	lab	optics,focus	Refocus after polishing	brain/astro/mirror.md	two-tags
+c02	draft	Readout trace	astro	-	Decode CCD_782 before export	brain/astro/sensor.md,brain/lab/camera.md	two-valid-ids
+c03	draft	Thermal notebook	craft	-	Measure cooling glass in argon	brain/lab/furnace.md	body
+c04	draft	Polar traverse diary	marine	-	Collect cairns	brain/field/ice.md	alias
+c05	draft	Gauge event	lab	pressure	Review VAC_31 in archive	brain/lab/alarm.md	exact-id
+c06	draft	Woodwind program	studio	woodwind,concert	Schedule the recital	brain/studio/flute.md	tags
+c07	draft	织造试验	craft	loom,linen	梭子调试	brain/craft/thread.md	utf8
+c08	draft	Piano care	astro	-	Replace strings	-	domain-only
+c09	draft	Weekend project	craft	guide,general	Prepare dinner	-	generic
+c10	draft	Vessel log	marine	-	Steer a canoe	-	surface-synonym
+c11	draft	Coffee	lab	-	Check VAC_310 and CCD_7820	-	id-substring
+c12	draft	Desert festival	events	sand	Music outside	-	unrelated
+c13	draft	Camping	field	field	Choose tent	-	single-tag
+c14	note	brain/field/map.md	-	-	-	brain/marine/depth.md	common-neighbor
+c15	note	brain/astro/sensor.md	-	-	-	brain/lab/camera.md	cross-id
+c16	note	brain/craft/frame.md	-	-	-	-	single-tag
+c17	disputed	Survey followup	field	field,cartography	Geography	brain/field/map.md	near-duplicate
+c18	disputed	New studio session	studio	woodwind,concert	Microphone placement	brain/studio/mix.md	mixed-intent

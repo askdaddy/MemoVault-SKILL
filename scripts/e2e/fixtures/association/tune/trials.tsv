@@ -1,0 +1,5 @@
+t1	draft	Filter revision	network	network,filter	Firewall rewrite	brain/network/router.md	specific-tags
+t2	draft	Packet review	security	-	Trace ROUTE_71 failed	brain/network/router.md	exact-id
+t3	draft	Garden guide	network	general	Mowing time	-	generic
+t4	note	brain/network/list.md	-	-	-	brain/security/rule.md	common-neighbor
+t5	draft	Resolver diary	network	network	Morning	-	one-tag

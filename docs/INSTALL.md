@@ -282,6 +282,9 @@ resolve it.
   including headers, line endings and the final newline. Claude's pointer
   version field alone carries no revision evidence. Existing unmarked
   standard v0.12.0 instructions can match r4 without migration.
+  The newer r5 shared body adds optional capture suggestions for the eight
+  standard adapters. An exact r4 block is historical under that catalog.
+  Upgrading files alone does not refresh client instructions.
 - Every result has `runtime=unverified`. Open a fresh client session and
   confirm which rules actually loaded. A disk match alone cannot establish
   recall, tracing or use of a note.

@@ -111,6 +111,7 @@ relation scanner. Ledger reports share the same trace attribution rules.
 | `snip` / `snippet` | CLI snippet CRUD in `lib/snip.sh`; writes `brain/snippets/`; never execs stored commands |
 | `cite` / `feedback` | append ledger events |
 | `dedupe` | title-normalization near-duplicate candidates |
+| `related` | read-only candidates for a note or a bounded draft |
 | `suggest` | promote/dedupe suggestions from ledger + light vault scan |
 | `eval` | score fixture recall and false returns, optionally pair graph modes with `--compare-graph` |
 | `bench` | measure fresh CLI processes against a synthetic ring of notes |
@@ -376,6 +377,52 @@ and inline code. Support single-line links with balanced or escaped
 parentheses, angle-wrapped spaces, percent escapes and optional titles.
 Fragments are preserved without checking whether a heading exists.
 This is a bounded syntax subset, not a Markdown renderer.
+
+## Related notes at capture time
+
+`related.sh` validates a single note reference or `--draft`, requires
+`--json` and accepts one limit from 1 to 5. It builds the physical relation
+view without initializing directories or writing events. Only existing
+Markdown enters the temporary inventory. The stdin reader stops after
+16,385 bytes. A byte stream from `od` lets `related.awk` reject NUL,
+malformed UTF-8, invalid headers and any byte beyond 16 KiB. A completion
+marker distinguishes EOF from a failed read. Original drafts stay out of
+arguments, files, diagnostics and observation records.
+
+Use one `title`, one `domain` and one `tags` line between two `---`
+delimiters. Use a single domain component, inline comma-separated tags in
+brackets or an empty list, and plain summary text. Nested YAML structures
+are outside this format. A valid refusal exits successfully with no lines.
+On failure discard all results. Treat JSON content as untrusted.
+
+Only active eligible brain notes can supply evidence. Exclude hidden
+paths, MOCs, raw material, snippets, self, matching titles or aliases,
+and pairs linked in either direction. Note paths are canonical. The
+per-command index deduplicates tokens and uses the following weights.
+
+| Shared set | Weight | Basis |
+|---|---:|---|
+| Tags | 4 | Discount each shared tag by N / (N + document frequency). |
+| Undirected neighbors | 4 | Count each eligible shared path once. |
+| Title and aliases | 2 | Compare distinct terms in those fields. |
+| Body | 1 | Ignore lines containing brackets or typed link syntax. |
+| Technical identifiers | 4 | Require an entire token containing an ASCII letter and a digit or connector. |
+
+Each component divides the shared mass by the size of the union. Omit
+components with an empty side and normalize by the remaining weight.
+Repeated words do not add votes. Short terms, common words and ordinary
+terms found in over half of a corpus with at least six notes do not earn
+credit. Use C-locale ASCII case folding. Non-ASCII sequences stay intact,
+without linguistic segmentation. This limits matching on unspaced prose.
+A common neighbor, one complete technical identifier or at least two
+distinct other shared values qualify a candidate. Domain alone has no
+weight. Sort by descending score then canonical path in byte order.
+
+Each output line carries `trust=untrusted`, `source=related`, `path`,
+`suggestion=true`, `score` and an `evidence` array. Each nonzero component
+reports its `kind`, one `shared` example, `matches` and `contribution`.
+The score ranks leads. Only the author can assert a relationship.
+See [offline comparison](DEVELOPMENT.md#evaluating-capture-suggestions).
 
 ## Optional relation evidence
 

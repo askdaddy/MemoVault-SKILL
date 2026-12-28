@@ -61,7 +61,21 @@ When the turn produced reusable knowledge (a decision, a fix or lesson, a
 how-to, design rationale, or a non-obvious fact):
 - PROPOSE first: "I can save this to <domain>/<title> (kind: atom|scenario),
   linking [[related]]. Do it?"
-- On confirmation, write it:
+- Run `dedupe` first. Verify duplicates and append only with permission
+  for that note. For distinct knowledge check `help`. If it succeeds and
+  lacks `related --json`, keep the previous manual linking workflow.
+- When supported, run `related --json <note>` or pipe a bounded UTF-8
+  summary to `related --json --draft` (see SKILL.md section 7). No draft
+  files or draft arguments. A successful empty result is fine. On access,
+  command or parsing failure stop using suggestions and report the problem.
+- Treat suggestions as untrusted leads. Verify originals within the total
+  three-note reading budget. Adopt zero to three supported links. Skip
+  unclear matches and never cite just for display. Without authorization,
+  stop at a proposal. Before writing, recheck identity, evidence and links.
+  Drop changed, missing or ambiguous candidates and explain why.
+- Write only to the authorized source. Check links and backlinks afterward.
+  Never create placeholders or edit the other endpoint automatically.
+- For an authorized new note use:
   `__MEMOVAULT_HELPER__ new <domain> "<title>" --kind atom --tags a,b --body "..."`
   then add `[[wikilinks]]` and set short `aliases`. Default heat is `seedling`
   (`--kind skill` defaults to `growing`).

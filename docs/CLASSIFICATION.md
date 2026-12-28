@@ -188,8 +188,30 @@ Canonical date wikilink `[[YYYY-MM-DD]]` still resolves when a daily file exists
 
 ## 9. Deduplication
 
-Before creating a note, the agent must run `dedupe "<title>"` and prefer
-`append` on hits. Also check `search` / `backlinks` / `aliases` when the title
+Before creating a note, run `dedupe "<title>"`. Verify the content and prefer
+an authorized `append` for the same knowledge. Also check `search` / `backlinks` / `aliases` when the title
 is not an exact match. If two notes clearly overlap, suggest a manual merge:
 read both, append consolidated content into one, then `supersede` the other
 (or leave a stub `[[<Title>]]` pointer). There is no `merge` subcommand.
+
+## 10. Check related notes
+
+If two distinct notes share a procedure, inspect `related --json <note>`.
+For a draft, use `related --json --draft` with a UTF-8 fragment on stdin.
+
+```markdown
+---
+title: Drill
+domain: lab
+tags: []
+---
+Replay REC_317
+```
+
+A shared identifier points to a possible connection. Read the original
+within the remaining three-note task budget. If the drill actually
+verified Runbook and the write is authorized, a line such as
+`- supports | [[Runbook]] | All 18 records matched after replay.` records
+the evidence. Check `backlinks --json --explain Runbook` from the other
+end. Leave the target untouched. A shared topic by itself is a reason to
+investigate. Omit the link when the claim or target is uncertain.

@@ -33,7 +33,7 @@ are optional.
 
 - **Capture / edit:** `new`, `append`, `prepend`, `read`, `distill`; `daily` (legacy)
 - **Retrieve:** ranked `recall` (token-OR FTS + one-hop graph RRF; skips domain MOCs), filtered `search`,
-  `tags` / `by-tag`, `by-heat`, `dedupe`, `eval`
+  `tags` / `by-tag`, `by-heat`, `dedupe`, `related`, `eval`
 - Use `observe --compare previous` for a read-only comparison of adjacent
   168-hour windows. See [measurement methods](docs/DEVELOPMENT.md#measuring-recall)
   for paired graph evaluation and isolated CLI benchmarks. Check
@@ -131,6 +131,46 @@ Pause other writers, resolve conflicts with explicit paths, and follow the
 In this repo during development, use `./scripts/memovault.sh` instead.
 
 Canonical agent contract: `SKILL.md`.
+
+### Find a connection before capture
+
+Use `dedupe` to check for an existing account of the same event. Verify
+a match and append only if authorized. For distinct knowledge, `related`
+suggests unlinked notes. It makes no edits. `suggest` handles promotion
+and duplicate review separately.
+
+Try both modes in an isolated practice vault. The first draft has no
+support and should print nothing. The second shares a complete identifier.
+The example assumes permission to create the two practice notes and
+evidence that all 18 records were recovered.
+
+```bash
+(
+  set -eo pipefail
+  practice="$(mktemp -d)"
+  trap 'rm -rf "$practice"' EXIT
+  export AGENT_MEMO_VAULT="$practice"
+  MM=./scripts/memovault.sh
+  "$MM" new ops Runbook --body 'Restore all 18 records using REC_317.'
+  "$MM" dedupe Drill
+  printf '%s\n' --- 'title: Garden' 'domain: ops' 'tags: []' --- 'Plant herbs' |
+    "$MM" related --json --draft
+  printf '%s\n' --- 'title: Drill' 'domain: lab' 'tags: []' --- 'Replay REC_317' |
+    "$MM" related --json --draft --limit 3
+  "$MM" read --json brain/ops/Runbook.md
+  "$MM" new lab Drill --body '- supports | [[Runbook]] | All 18 records matched after replay.'
+  "$MM" backlinks --json --explain Runbook
+  "$MM" related --json Drill
+)
+```
+
+The last command omits the already linked Runbook. In a real capture,
+verify the original and recheck the path before linking. If nothing
+qualifies, keep an authorized new note standalone. Suggestions grant no
+permission. For an older helper whose successful `help` lacks
+`related --json`, continue manual linking. Stop using suggestions on
+command or parsing errors. See the [capture flow](SKILL.md#7-suggested-capture-flow)
+for draft format, reading limits and stale candidates.
 
 ### Which result comes first?
 

@@ -1455,3 +1455,16 @@ The acceptance thresholds and fixture remain unchanged.
   byte ranges and conflicting claims. Plain links need no migration.
 - Review tracks platform checks, observed coverage and outstanding human
   judgments in [Issue #43](https://github.com/askdaddy/MemoVault-SKILL/issues/43).
+
+## 2026-12-28 - Issue #44 - Find related notes before capture
+
+- Research confirmed the absence of both commands on merged #43 and
+  reproduced the original and identity-filtered discovery controls.
+- Innovate compared automatic changes during capture with a separate
+  read-only operation. The latter preserves consent and supports refusal.
+- Plan approved a 16 KiB pipe, note and draft modes, independent quality
+  samples, capture rehearsals and preservation of the r4 protocol.
+- Execute added shared-evidence ranking, the paired #41 measurement modes
+  and r5 capture guidance. The helper never adopts suggestions itself.
+- Review tracks the exact revisions, costs, disputed cases and boundaries
+  in [Issue #44](https://github.com/askdaddy/MemoVault-SKILL/issues/44).

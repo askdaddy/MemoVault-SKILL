@@ -1442,3 +1442,16 @@ The acceptance thresholds and fixture remain unchanged.
   existing graph positions. The CLI and event schema stay unchanged.
 - Review records the retained strategy, directional costs, per-case checks
   and latency matrix in [Issue #42](https://github.com/askdaddy/MemoVault-SKILL/issues/42).
+
+## 2026-12-28 - Issue #43 - Explain authored relations
+
+- Research checked ordinary links in both directions on merged #42 and
+  kept the historical lexical counts separate from explicit reasons.
+- Innovate compared extending v1 with an optional occurrence stream.
+  The separate stream keeps the diagnostic and rewrite contract intact.
+- Plan approved seven types, bidirectional evidence, compatibility tests
+  and paired measurements on the frozen #41 inputs.
+- Execute added the optional JSON view after ranking, including source
+  byte ranges and conflicting claims. Plain links need no migration.
+- Review tracks platform checks, observed coverage and outstanding human
+  judgments in [Issue #43](https://github.com/askdaddy/MemoVault-SKILL/issues/43).

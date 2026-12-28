@@ -439,10 +439,10 @@ At the start of answering a user request:
    consecutive phrase). Flags may precede the query
    (`recall --json --limit 5 "tokens"`). The query must not start with `--`.
 2. Helper excludes `kind: raw`, `kind: snippet`, and domain MOC indexes
-   (`_*-MOC.md`). It ranks by token overlap, then heat/kind. Progressive
-   disclosure: use titles/snippets first; `read` at most **3** notes per
-   task (usually 1). To open a domain map, use `search` or `moc <domain>`
-   — not `recall`. For CLI commands use `snip search` / `snip get`.
+   (`_*-MOC.md`). The first result is a full-text match. Other
+   results can come from one-hop links. Use titles and snippets first, then
+   `read` at most **3** notes per task (usually 1). To open a domain map, use
+   `search` or `moc <domain>`. For CLI commands use `snip search` / `snip get`.
 3. Only when a note materially affects the answer, cite its returned path
    and mention the note briefly. Use `read --json "<path>" --trace T.A`
    only if needed and `cite "<path>" --trace T.A` with the original attempt.
@@ -557,7 +557,16 @@ The helper always runs in the single shell/filesystem runtime:
   Use `snip search` / `snip get` for CLI commands, or
   `search --include-snippet` / `--kind snippet`.
 - `recall` splits the query on whitespace, matches each token as a fixed
-  string (OR), ranks by how many tokens hit, then one-hop graph RRF + heat/kind.
+  string (OR) and requires a full-text hit before expanding one hop.
+  A sole match stays first. With multiple matches, up to three strong
+  hits lead. Exact titles and filename stems come before hits covering all
+  distinct words of a multi-word query or a complete technical identifier
+  such as `RESTORE_ID`. Otherwise only the first text hit is protected.
+  The first five hits seed up to 50 distinct eligible neighbors. Within
+  the default five results one existing graph slot can favor an incoming
+  link with no outgoing counterpart. This can move a forward link below
+  fifth. Without such a backlink the original slots stand. Use a larger
+  limit to see the tail or `--no-graph` for full-text order without a scan.
   Flags (`--limit`, `--no-graph`, `--include-superseded`) may appear before or
   after the query; a missing query is an error. Domain MOC files (`_*-MOC.md` /
   `tags: [moc]`) are omitted from default `recall` so the index cannot crowd

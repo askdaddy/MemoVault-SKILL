@@ -1428,3 +1428,17 @@ The acceptance thresholds and fixture remain unchanged.
   reproduction guide without changing the recall implementation.
 - Review tracks the exact tested revision and platform evidence in
   [Issue #41](https://github.com/askdaddy/MemoVault-SKILL/issues/41).
+
+## 2026-12-25 - Issue #42 - Protect direct recall hits
+
+- Research reproduced a hotter neighbor ahead of the sole literal match
+  and a reverse-only neighbor below the default limit on the #41 runtime.
+- Innovate compared weight changes with explicit protection and bounded
+  allocation. Explicit slots make the loss of a forward position visible.
+- Plan approved the three quota trials, fixed gates and isolated paired
+  evaluation against the merged #41 revision.
+- Execute grouped eligible neighbors by supporting seed and direction,
+  protected strong direct hits and kept one reverse-only slot within the
+  existing graph positions. The CLI and event schema stay unchanged.
+- Review records the retained strategy, directional costs, per-case checks
+  and latency matrix in [Issue #42](https://github.com/askdaddy/MemoVault-SKILL/issues/42).

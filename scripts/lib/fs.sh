@@ -592,6 +592,119 @@ mmfs_rank_cleanup() {
   rm -f "$tmpa" "$tmpb" "$tmpm" "$tok_file" "$union_file" "$scored_file"
 }
 
+# The sorted full-text hits are the only candidates for protection. Compare
+# literal tokens (including punctuation) without constructing a query regex.
+mmfs_protect_hits() {
+  LC_ALL=C MV_QUERY="$q" MV_ROOT="$MM_VAULT" awk -F '\t' '
+    function independent(file,   line,found,at,start,left,right,rc) {
+      while ((rc=getline line < file)>0) {
+        start=1
+        while ((at=index(substr(line,start),token))) {
+          at+=start-1
+          left=(at==1 ? "" : substr(line,at-1,1))
+          right=substr(line,at+length(token),1)
+          if (left !~ /[a-zA-Z0-9_.:+-]/ && right !~ /[a-zA-Z0-9_.:+-]/) {
+            found=1; break
+          }
+          start=at+1
+        }
+        if (found) break
+      }
+      close(file)
+      if (rc<0) exit 1
+      return found
+    }
+    function emit(i,protected) {
+      print path[i] "\t" ++rank "\t" meta[i] "\t" protected
+      printed[i]=1
+    }
+    FILENAME==ARGV[1] {
+      if (!seen["t:" $0]++) distinct++
+      token=$0; total++; next
+    }
+    {
+      path[++n]=$2
+      meta[n]=$3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9
+      stem=$2; sub(/^.*\//,"",stem); sub(/\.md$/,"",stem)
+      q="q:" ENVIRON["MV_QUERY"]
+      if (q=="q:" $6 || q=="q:" stem) exact[++e]=n
+      else if ((distinct>1 && $1==total) ||
+               (distinct==1 && token ~ /[0-9_.:+-]/ && token ~ /[a-zA-Z0-9]/ &&
+                independent(ENVIRON["MV_ROOT"] "/" $2))) strong[++s]=n
+    }
+    END {
+      for (i=1;i<=e && rank<3;i++) emit(exact[i],1)
+      for (i=1;i<=s && rank<3;i++) emit(strong[i],1)
+      if (n && !rank) emit(1,1)
+      for (i=1;i<=n;i++) if (!printed[i]) emit(i,0)
+    }
+  ' "$tok_file" -
+}
+
+# One pass over resolved edges. Count each supporting seed once, including
+# mutual links. Keep the best seed and the first actual outgoing witness.
+mmfs_graph_pool() {
+  LC_ALL=C awk -F '\t' '
+    function add(seed,p,out,offset,    r) {
+      if (!(seed in seeds) || p in direct) return
+      r=seeds[seed]
+      if (!seen[r,p]++) support[p]++
+      if (!best[p] || r<best[p]) best[p]=r
+      if (out && (!source[p] || r<source[p] || (r==source[p] && offset<pos[p]))) {
+        source[p]=r; pos[p]=offset
+      }
+    }
+    FILENAME==ARGV[1] {
+      direct[$1]=1
+      if (FNR<=5) {seeds[$1]=FNR; title[FNR]=$6}
+      next
+    }
+    $9=="resolved" && $2!=$10 {add($2,$10,1,$4+0); add($10,$2,0,0)}
+    END {
+      OFS="\t"
+      for (p in support) {
+        r=(source[p] ? source[p] : best[p])
+        print support[p],best[p],(source[p] ? "o" : "i"),r,pos[p]+0,p,title[r]
+      }
+    }
+  ' "$tmpa" "$MM_REL_DIR/rows" |
+    LC_ALL=C sort -t $'\t' -k1,1nr -k2,2n -k3,3r -k4,4n -k5,5n -k6,6 |
+    while IFS=$'\t' read -r count best dir witness offset path seed; do
+      [ -f "$MM_VAULT/$path" ] || continue
+      mmfs_search_file_ok "$MM_VAULT/$path" "" "" "" 0 "$include_superseded" || continue
+      mmfs_is_moc "$MM_VAULT/$path" && continue
+      printf '%s\t%s\t%s\t%s\n' "$best" "$dir" "$path" "$seed"
+    done |
+    # Admit one eligible path per seed and direction per round. Restore
+    # support order after admission so fairness does not become a rank bonus.
+    awk -F '\t' '{print ++round[$1,$2] "\t" NR "\t" $2 "\t" $3 "\t" $4}' |
+    sort -k1,1n -k2,2n | awk 'NR<=50' | sort -k2,2n
+}
+
+# Fill a shortfall only in the last replaceable graph slots of the first
+# five. Keep all full-text positions and return displaced paths in the tail.
+mmfs_balance_graph() {
+  local reverse_slots=1
+  awk -F '\t' -v quota="$reverse_slots" '
+    FILENAME==ARGV[1] {direction[$1]=$10; next}
+    {
+      line[++n]=$0
+      d=direction[$5]
+      if (n<=5 && d=="o") slots[++available]=n
+      if (n<=5 && d=="i") quota--
+      if (n>5 && d=="i" && found<quota) tail[++found]=n
+    }
+    END {
+      count=(found<available ? found : available)
+      for (i=1;i<=count;i++) {
+        a=slots[available-count+i]; b=tail[i]
+        tmp=line[a]; line[a]=line[b]; line[b]=tmp
+      }
+      for (i=1;i<=n;i++) print line[i]
+    }
+  ' "$tmpb" -
+}
+
 # Evaluation uses the same ranking with structured output and no vault writes.
 mmfs_recall_ranked() {
   local eval_output="$1"
@@ -636,7 +749,7 @@ mmfs_recall_ranked() {
   local abs rel fpath snippet
   local title kind heat updated hs ks
   local q_tok rank_a=0 token_n=0 tok tok_hits
-  local tmpa tmpb tmpm tok_file union_file scored_file neighbors
+  local tmpa tmpb tmpm tok_file union_file scored_file
   q_tok="$(printf '%s' "$q" | tr ' \t\r\n' '_')"
   tmpa="$(mktemp)"
   tmpb="$(mktemp)"
@@ -713,7 +826,10 @@ mmfs_recall_ranked() {
     done < "$union_file"
   fi
 
-  if [ -s "$scored_file" ]; then
+  if [ "$use_graph" = 1 ] && [ -s "$scored_file" ]; then
+    LC_ALL=C sort -t $'\t' -k1,1nr -k5,5r "$scored_file" | mmfs_protect_hits > "$tmpa" ||
+      { mmfs_rank_cleanup; return 1; }
+  elif [ -s "$scored_file" ]; then
     sort -t '	' -k1,1nr -k5,5r "$scored_file" | while IFS='	' read -r _th fpath hs ks updated title kind heat snippet; do
       [ -n "$fpath" ] || continue
       rank_a=$((rank_a + 1))
@@ -721,84 +837,33 @@ mmfs_recall_ranked() {
         "$fpath" "$rank_a" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet"
     done > "$tmpa" || { mmfs_rank_cleanup; return 1; }
   fi
-  rm -f "$tok_file" "$union_file" "$scored_file"
-
-  local seen=""
-  if [ -s "$tmpa" ]; then
-    while IFS='	' read -r fpath _r _hs _ks _u _t _k _h _s; do
-      [ -n "$fpath" ] || continue
-      seen="${seen}|$fpath|"
-    done < "$tmpa"
-  fi
   if [ ! -s "$tmpa" ]; then
     [ "$eval_output" = 1 ] || mmfs_log_recall "$trace" "" "q=$q_tok" "token_n=$token_n" "hits=0" "top="
-    rm -f "$tmpa" "$tmpb" "$tmpm"
+    mmfs_rank_cleanup
     return 0
   fi
 
-  # Graph expansion: one-hop neighbors of top min(5,|A|) FTS hits
   if [ "$use_graph" = 1 ]; then
-    local topn=0 max_seed=5 nbr_count=0 max_nbr=50
-    local seed_path seed_title nrel nabs
-    while IFS='	' read -r seed_path _r _hs _ks _u seed_title _k _h _s; do
-      [ -n "$seed_path" ] || continue
-      topn=$((topn + 1))
-      [ "$topn" -gt "$max_seed" ] && break
-      # outgoing
-      neighbors="$(mm_rel_project out "$seed_path")" || { mmfs_rank_cleanup; return 1; }
-      while IFS= read -r nrel; do
-        [ -n "$nrel" ] || continue
-        nabs="$MM_VAULT/$nrel"
-        mmfs_search_file_ok "$nabs" "" "" "" 0 "$include_superseded" || continue
-        mmfs_is_moc "$nabs" && continue
-        case "$seen" in *"|$nrel|"*) continue ;; esac
-        seen="${seen}|$nrel|"
-        nbr_count=$((nbr_count + 1))
-        [ "$nbr_count" -gt "$max_nbr" ] && break 2
-        title="$(mmfs_get_prop "$nabs" title)"
-        [ -n "$title" ] || title="$(basename "$nrel" .md)"
-        kind="$(mmfs_get_prop "$nabs" kind)"
-        [ -n "$kind" ] || kind="-"
-        heat="$(mmfs_get_prop "$nabs" heat)"
-        [ -n "$heat" ] || heat="seedling"
-        updated="$(mmfs_get_prop "$nabs" updated)"
-        [ -n "$updated" ] || updated="1970-01-01"
-        hs="$(mmfs_heat_score "$heat")"
-        ks="$(mmfs_kind_score "$kind")"
-        snippet="graph-neighbor of $seed_title"
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\to\n' \
-          "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
-      done <<< "$neighbors"
-      # incoming (backlinks)
-      neighbors="$(mm_rel_project in "$seed_path")" || { mmfs_rank_cleanup; return 1; }
-      while IFS= read -r nrel; do
-        [ -n "$nrel" ] || continue
-        case "$nrel" in
-          /*) nabs="$nrel"; nrel="${nabs#"$MM_VAULT"/}" ;;
-          *) nabs="$MM_VAULT/$nrel" ;;
-        esac
-        [ -f "$nabs" ] || continue
-        mmfs_search_file_ok "$nabs" "" "" "" 0 "$include_superseded" || continue
-        mmfs_is_moc "$nabs" && continue
-        case "$seen" in *"|$nrel|"*) continue ;; esac
-        seen="${seen}|$nrel|"
-        nbr_count=$((nbr_count + 1))
-        [ "$nbr_count" -gt "$max_nbr" ] && break 2
-        title="$(mmfs_get_prop "$nabs" title)"
-        [ -n "$title" ] || title="$(basename "$nrel" .md)"
-        kind="$(mmfs_get_prop "$nabs" kind)"
-        [ -n "$kind" ] || kind="-"
-        heat="$(mmfs_get_prop "$nabs" heat)"
-        [ -n "$heat" ] || heat="seedling"
-        updated="$(mmfs_get_prop "$nabs" updated)"
-        [ -n "$updated" ] || updated="1970-01-01"
-        hs="$(mmfs_heat_score "$heat")"
-        ks="$(mmfs_kind_score "$kind")"
-        snippet="graph-backlink to $seed_title"
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\ti\n' \
-          "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" >> "$tmpb"
-      done <<< "$neighbors"
-    done < "$tmpa"
+    local nbr_count=0 nrel nabs seed_title direction
+    mmfs_graph_pool > "$union_file" || { mmfs_rank_cleanup; return 1; }
+    while IFS=$'\t' read -r _round _order direction nrel seed_title; do
+      nabs="$MM_VAULT/$nrel"
+      nbr_count=$((nbr_count + 1))
+      title="$(mmfs_get_prop "$nabs" title)"
+      [ -n "$title" ] || title="$(basename "$nrel" .md)"
+      kind="$(mmfs_get_prop "$nabs" kind)"
+      [ -n "$kind" ] || kind="-"
+      heat="$(mmfs_get_prop "$nabs" heat)"
+      [ -n "$heat" ] || heat="seedling"
+      updated="$(mmfs_get_prop "$nabs" updated)"
+      [ -n "$updated" ] || updated="1970-01-01"
+      hs="$(mmfs_heat_score "$heat")"
+      ks="$(mmfs_kind_score "$kind")"
+      snippet="graph-neighbor of $seed_title"
+      [ "$direction" = o ] || snippet="graph-backlink to $seed_title"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$nrel" "$nbr_count" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet" "$direction" >> "$tmpb"
+    done < "$union_file"
   fi
 
   # RRF merge: score = 1/(60+ra) + 1/(60+rb); missing rank=1000
@@ -808,6 +873,7 @@ mmfs_recall_ranked() {
       path=$1; ra=$2
       meta[path]=$3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9
       rankA[path]=ra
+      if ($10==1) protected[path]=1
       next
     }
     {
@@ -822,6 +888,7 @@ mmfs_recall_ranked() {
         ra = (p in rankA) ? rankA[p] : 1000
         rb = (p in rankB) ? rankB[p] : 1000
         score = 1.0/(k+ra) + 1.0/(k+rb)
+        if (p in protected) score=4-ra
         split(meta[p], m, "\t")
         # score hs ks updated path title kind heat snippet
         printf "%.8f\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", score, m[1], m[2], m[3], p, m[4], m[5], m[6], m[7]
@@ -830,10 +897,15 @@ mmfs_recall_ranked() {
   ' "$tmpa" "$tmpb" 2>/dev/null | sort -t'	' -k1,1nr -k2,2nr -k3,3nr -k4,4r > "$tmpm" || { mmfs_rank_cleanup; return 1; }
 
   local ranked hits=0 titles top_tok
-  ranked="$(head -n "$limit" "$tmpm")" || { mmfs_rank_cleanup; return 1; }
+  local ordered="$tmpm"
+  if [ -s "$tmpb" ]; then
+    ordered="$scored_file"
+    mmfs_balance_graph < "$tmpm" > "$ordered" || { mmfs_rank_cleanup; return 1; }
+  fi
+  ranked="$(head -n "$limit" "$ordered")" || { mmfs_rank_cleanup; return 1; }
   if [ "$eval_output" = 1 ]; then
     printf '%s\n' "$ranked" | awk -F '\t' 'NF { print $5 "\t" $6 }' || { mmfs_rank_cleanup; return 1; }
-    rm -f "$tmpa" "$tmpb" "$tmpm"
+    mmfs_rank_cleanup
     return 0
   fi
   hits="$(printf '%s\n' "$ranked" | grep -c . || true)"
@@ -849,7 +921,7 @@ mmfs_recall_ranked() {
     fi
   done
   local emit_rc=$?
-  rm -f "$tmpa" "$tmpb" "$tmpm"
+  mmfs_rank_cleanup
   return "$emit_rc"
 }
 

@@ -253,9 +253,36 @@ For two existing Git trees supply their roots as the first and second
 arguments. A Git tree reports its HEAD plus the actual staged runtime
 digest. An archive reports `head=unknown`. Keep the source commit with
 your results. Compare only matching corpus digests and measurement rules.
-The historical 102-entry snapshot is unavailable. This example measures a
-new synthetic corpus. Neither differences between corpora nor controlled
-probes measure changes in natural usage.
+The private 102-entry snapshot is not distributed. The driver reports
+`historical_snapshot=unavailable` because it verifies the supplied pair
+only. Establish historical identity separately from the original manifest.
+This example uses a synthetic corpus. Measure natural usage separately.
+
+To reproduce the #42 direction experiment, start at its candidate revision.
+Use the same scratch directory and caller setup as above, with
+`100e947a7d9e5e92ac1abc0f2c672f068aa4d443` as the base. Inside the subshell
+run the following on disposable copies. A zero quota isolates protection
+and candidate ordering. Only the development copies vary the quota.
+
+```bash
+for slots in 0 1 2; do
+  tree="$scratch/slot-$slots"
+  mkdir "$tree"
+  git archive HEAD | tar -xf - -C "$tree"
+  file="$tree/scripts/lib/fs.sh"
+  test "$(grep -c '^  local reverse_slots=1$' "$file")" = 1
+  sed "s/^  local reverse_slots=1$/  local reverse_slots=$slots/" "$file" > "$file.tmp"
+  mv "$file.tmp" "$file"
+  ./scripts/e2e/compare.sh "$scratch/base" "$tree" \
+    --fixture "$PWD/scripts/e2e/fixtures/ranking" > "$scratch/slot-$slots.txt"
+  grep -E '^(coverage=candidate-on k=5 |complete=)' "$scratch/slot-$slots.txt"
+done
+```
+
+Repeat with the same approved snapshot or omit `--fixture` for the
+independent four-node judgments. The six-note graph has just one
+reverse-only path from Entrance, so quotas one and two coincide there.
+Inspect the direction, cross-domain and relevance changes separately.
 
 ### Reading the comparison
 

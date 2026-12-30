@@ -94,11 +94,13 @@ function remember_hits(id, value,    n,p,i,key) {
 # Invalid dimensions cannot override independently valid path evidence.
 function context(pos,    parts,n) {
     agent = graph = "unknown"
-    codes = ""
+    codes = obs = ""
     if ($pos != "qv=1" || $(pos+1) !~ /^key=/ || $(pos+2) !~ /^parent=/ ||
-        $(pos+3) !~ /^obs=1:/ || $(pos+4) !~ /^q=/) return
-    n = split($(pos+3), parts, ":")
-    if (n != 5) return
+        $(pos+3) !~ /^obs=[12]:/ || $(pos+4) !~ /^q=/) return
+    obs = $(pos+3)
+    if (length(obs)>1024+64*(hits+0)) { obs=""; return }
+    n = split(obs, parts, ":")
+    if (n!=(parts[1]=="obs=1" ? 5 : 12)) { obs=""; return }
     if (parts[2] in allowed) agent = parts[2]
     if (parts[3] ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) versions++
     if (parts[4] ~ /^[01]$/) graph = parts[4]
@@ -248,9 +250,17 @@ BEGIN {
     calls[agent]++
     modes[graph]++
     recalls++
+    # A later duplicate attempt can invalidate the entire association.
+    if (reuse) {
+        call_id[recalls]=id
+        call_obs[recalls]=obs
+        call_agent[recalls]=agent
+        call_hits[recalls]=hits
+    }
     if (id != "") { host[id] = agent; sources[id] = codes }
     if (hits !~ /^[0-9]+$/) { invalid++; next }
     k = query_key(pos)
+    if (reuse && k ~ /^exact:/) keyed[recalls]=1
     if (hits+0 > 0) {
         returned[agent]++
         show_positions(codes,hits+0)

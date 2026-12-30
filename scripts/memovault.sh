@@ -284,6 +284,8 @@ Retrieve:
                                 read-only suggestions, verify before linking
   recall [--json [--explain]] <query> [--agent NAME] [--limit N] [--no-graph] [--include-superseded] [--trace T.A]
                                 flags may precede <query>
+  Add --paired with --trace for a private graph-off comparison at the same K.
+  Omit --paired to stop. Keep .memovault/ledger.log private.
   cite <ref> [--trace T.A]      record use, optionally tied to a recall
   Trace IDs use a fresh task T and an attempt A (ASCII letters, digits, _ or -).
   Reuse T.A with a returned path for read or cite. Each new recall needs a new A.
@@ -298,8 +300,9 @@ Retrieve:
   For an explicit follow-up, add --trace T.B --after-miss T.A to recall,
   search, new or append. Both IDs must share a task and differ in attempt.
   ledger:rotate [--keep N]      trim ledger.log (default keep 5000 lines)
-  observe [--compare previous] [--group-by agent|origin] [--json]
+  observe [--reuse] [--compare previous] [--group-by agent|origin] [--json]
                                 read ledger windows without a snapshot
+                                --reuse separates paired citations from exposures
   bench --size 100|500|1000     measure isolated CLI recalls
   eval [--fixture dir] [--limit N] [--no-graph|--compare-graph]
                                 recall hit@k gate on fixture cases

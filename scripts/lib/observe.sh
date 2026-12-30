@@ -10,15 +10,19 @@ mm_observe_problem() {
 }
 
 mm_observe_window() {
-  printf '%s\n' "$data" | LC_ALL=C awk -v start="$1" -v finish="$2" -v cutoff="$now" \
-    -f "$MM_ROOT/lib/window.awk" -f "$MM_ROOT/lib/trace.awk"
+  local start="$1" finish="$2"
+  set -- -f "$MM_ROOT/lib/trace.awk"
+  if [ "$reuse" = 1 ]; then set -- -f "$MM_ROOT/lib/reuse.awk" "$@"; fi
+  printf '%s\n' "$data" | LC_ALL=C awk -v reuse="$reuse" -v start="$start" -v finish="$finish" -v cutoff="$now" \
+    -f "$MM_ROOT/lib/window.awk" "$@"
 }
 
 mm_observe() {
-  local json=0 compare=0 group="" ledger data now epoch boundary earliest current previous=""
-  local usage="usage: observe [--compare previous] [--group-by agent|origin] [--json]"
+  local reuse=0 json=0 compare=0 group="" ledger data now epoch boundary earliest current previous=""
+  local usage="usage: observe [--reuse] [--compare previous] [--group-by agent|origin] [--json]"
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --reuse) [ "$reuse" = 0 ] || mm_die "$usage"; reuse=1; shift ;;
       --json) [ "$json" = 0 ] || mm_die "$usage"; json=1; shift ;;
       --compare)
         [ "$compare" = 0 ] && [ "${2:-}" = previous ] || mm_die "$usage"
@@ -60,6 +64,6 @@ mm_observe() {
     previous="$(mm_observe_window "$earliest" "$boundary")" || return 1
   fi
   printf '%s\n' "$current" "---" "$previous" |
-    LC_ALL=C awk -v json="$json" -v compare="$compare" -v group="$group" \
+    LC_ALL=C awk -v reuse="$reuse" -v json="$json" -v compare="$compare" -v group="$group" \
       -v now="$now" -v boundary="$boundary" -v earliest="$earliest" -f "$MM_ROOT/lib/report.awk"
 }

@@ -102,8 +102,9 @@ mm_rel_project() {
 mm_explain() {
   local proof=/dev/null
   [ -z "$MM_REL_DIR" ] || proof="$MM_REL_DIR/proof"
-  LC_ALL=C MV_OP="$1" MV_NOTE="$2" awk -F '\t' -v details=1 \
-    -f "$MM_ROOT/lib/output.awk" "$3" "$4" "$proof" -
+  # An optional graph-off list selects a positional summary instead of JSON.
+  LC_ALL=C MV_OP="$1" MV_NOTE="$2" awk -F '\t' -v details=1 -v paired="${5:+1}" \
+    -f "$MM_ROOT/lib/output.awk" "$3" "$4" "$proof" ${5:+"$5"} -
 }
 
 # Explicit exploration reuses the eligible identity and neighbor inventory

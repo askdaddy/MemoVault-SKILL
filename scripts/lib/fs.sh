@@ -560,7 +560,7 @@ mmfs_query_tokens() {
 # ranked by how many tokens hit, then existing RRF + heat/kind.
 # Flags may appear before or after the query. Unknown --* is an error so
 # `recall --limit 5 tokens` cannot log q=--limit.
-# Flags: --limit N --no-graph --include-superseded --trace T.A --after-miss T.B --agent NAME
+# Flags: --limit N --no-graph --paired --include-superseded --trace T.A --after-miss T.B --agent NAME
 # Lines: path=... title=... kind=... heat=... snippet=...
 mmfs_recall() { mmfs_recall_ranked 0 "$@"; }
 
@@ -576,7 +576,11 @@ mmfs_log_recall() {
       NF { printf "%s", ($5 in direction ? direction[$5] : "f") }
     ' "$tmpb" - <<< "$ranked")" || origins="-"
   fi
-  set -- "qv=1" "key=$qkey" "parent=${parent:--}" "obs=1:$agent:$version:$use_graph:$origins" "$@"
+  local obs="1:$agent:$version:$use_graph:$origins"
+  if [ "$paired" = 1 ]; then
+    obs="2:$agent:$version:1:$origins:p1:$limit:$off_hits:$format:$on_bytes:$off_bytes:$vector"
+  fi
+  set -- "qv=1" "key=$qkey" "parent=${parent:--}" "obs=$obs" "$@"
   if [ -n "$trace" ]; then
     while IFS=$'\t' read -r _ _ _ _ path _; do
       [ -n "$path" ] || continue
@@ -705,15 +709,86 @@ mmfs_balance_graph() {
   ' "$tmpb" -
 }
 
+# The real graph-off comparator runs on raw scores, before any protection.
+mmfs_rank_off() {
+  local rank_a=0
+  sort -t '	' -k1,1nr -k5,5r "$scored_file" | while IFS='	' read -r _th fpath hs ks updated title kind heat snippet; do
+    [ -n "$fpath" ] || continue
+    rank_a=$((rank_a + 1))
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$fpath" "$rank_a" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet"
+  done > "$tmpa"
+}
+
+# RRF merge: score = 1/(60+ra) + 1/(60+rb); missing rank=1000
+mmfs_merge_ranks() {
+  awk -F'	' -v k=60 '
+    FNR==NR {
+      # list A: path ra hs ks updated title kind heat snippet
+      path=$1; ra=$2
+      meta[path]=$3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9
+      rankA[path]=ra
+      if ($10==1) protected[path]=1
+      next
+    }
+    {
+      path=$1; rb=$2
+      if (!(path in meta)) {
+        meta[path]=$3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9
+      }
+      rankB[path]=rb
+    }
+    END {
+      for (p in meta) {
+        ra = (p in rankA) ? rankA[p] : 1000
+        rb = (p in rankB) ? rankB[p] : 1000
+        score = 1.0/(k+ra) + 1.0/(k+rb)
+        if (p in protected) score=4-ra
+        split(meta[p], m, "\t")
+        # score hs ks updated path title kind heat snippet
+        printf "%.8f\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", score, m[1], m[2], m[3], p, m[4], m[5], m[6], m[7]
+      }
+    }
+  ' "$tmpa" "$tmpb" 2>/dev/null | sort -t'	' -k1,1nr -k2,2nr -k3,3nr -k4,4r > "$tmpm"
+}
+
+mmfs_emit_recall() {
+  if [ "$MM_EXPLAIN" = 1 ]; then
+    mm_explain recall "" "$tmpa" "$tmpb"
+    return $?
+  fi
+  while IFS='	' read -r _sc _hs _ks _upd fpath title kind heat snippet; do
+    [ -n "$fpath" ] || continue
+    if [ "$MM_JSON" = 1 ]; then
+      printf '%s' "$snippet" | mmfs_json recall "$fpath" "$title" "$kind" "$heat" || exit 1
+    else
+      printf 'path=%s title=%s kind=%s heat=%s snippet=%s\n' "$fpath" "$title" "$kind" "$heat" "$snippet"
+    fi
+  done
+}
+
+# No second retrieval, graph view or ledger event. List B is still empty.
+mmfs_off_reference() {
+  local off_ranked
+  mmfs_rank_off && mmfs_merge_ranks || return 1
+  off_ranked="$(head -n "$limit" "$tmpm")" || return 1
+  [ -n "$off_ranked" ] || return 1
+  cut -f5 <<< "$off_ranked" > "$MM_REL_DIR/display" || return 1
+  off_hits="$(awk 'END {print NR}' "$MM_REL_DIR/display")" || return 1
+  off_bytes="$(MM_REL_DIR="" mmfs_emit_recall <<< "$off_ranked" | wc -c | tr -d '[:space:]')"
+}
+
 # Evaluation uses the same ranking with structured output and no vault writes.
 mmfs_recall_ranked() {
   local eval_output="$1"
   shift
+  local paired=0 limits=0 strict="$eval_output" format=t off_hits=0 on_bytes=0 off_bytes=0 vector="-"
   local q="" limit=5 use_graph=1 include_superseded=0 trace="" parent="" qkey="" agent=unknown
   while [ $# -gt 0 ]; do
     case "$1" in
       --limit)
-        [ $# -ge 2 ] || mm_die "recall: --limit requires a value"
+        case "${2:-}" in ''|--*) mm_die "recall: --limit requires a value" ;; esac
+        limits=$((limits + 1))
         limit="$2"
         shift 2
         ;;
@@ -730,6 +805,9 @@ mmfs_recall_ranked() {
       --explain)
         [ "$MM_JSON" = 1 ] && [ "$MM_EXPLAIN" = 0 ] || mm_die "recall: use --json --explain once"
         MM_EXPLAIN=1; shift ;;
+      --paired)
+        [ "$paired" = 0 ] || mm_die "recall: duplicate --paired"
+        paired=1; shift ;;
       --no-graph) use_graph=0; shift ;;
       --include-superseded) include_superseded=1; shift ;;
       --*) mm_die "recall: unknown flag $1" ;;
@@ -744,14 +822,26 @@ mmfs_recall_ranked() {
     esac
   done
   mm_check_origin recall
-  [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph] [--include-superseded] [--trace T.A] [--agent NAME]"
+  if [ "$paired" = 1 ]; then
+    [ -n "$trace" ] && [ "$use_graph" = 1 ] || mm_die "recall: --paired requires --trace and graph expansion"
+    [ "$limits" -le 1 ] && [[ "$limit" =~ ^[1-9][0-9]{0,5}$ ]] ||
+      mm_die "recall: --paired accepts one --limit from 1 to 999999"
+    strict=1
+    [ "$MM_JSON" = 0 ] || format=j
+    [ "$MM_EXPLAIN" = 0 ] || format=e
+  fi
+  [ -n "$q" ] || mm_die "usage: recall <query> [--limit N] [--no-graph | --paired] [--include-superseded] [--trace T.A] [--agent NAME]"
   [ "$eval_output" = 1 ] || mmfs_ensure_vault
-  [ "$use_graph" = 0 ] || mm_rel_prepare
+  if [ "$paired" = 1 ]; then
+    MM_EXPLAIN=1 mm_rel_prepare
+  elif [ "$use_graph" = 1 ]; then
+    mm_rel_prepare
+  fi
   [ -d "$MM_VAULT/brain" ] || return 0
 
   local abs rel fpath snippet
   local title kind heat updated hs ks
-  local q_tok rank_a=0 token_n=0 tok tok_hits
+  local q_tok token_n=0 tok tok_hits
   local tmpa tmpb tmpm tok_file union_file scored_file
   q_tok="$(printf '%s' "$q" | tr ' \t\r\n' '_')"
   tmpa="$(mktemp)"
@@ -760,7 +850,7 @@ mmfs_recall_ranked() {
   tok_file="$(mktemp)"
   union_file="$(mktemp)"
   scored_file="$(mktemp)"
-  if [ "$eval_output" = 1 ]; then
+  if [ "$strict" = 1 ]; then
     [ -f "$tmpa" ] && [ -f "$tmpb" ] && [ -f "$tmpm" ] && [ -f "$tok_file" ] &&
       [ -f "$union_file" ] && [ -f "$scored_file" ] || { mmfs_rank_cleanup; return 1; }
   fi
@@ -775,9 +865,9 @@ mmfs_recall_ranked() {
     while IFS= read -r tok || [ -n "$tok" ]; do
       [ -n "$tok" ] || continue
       if command -v rg >/dev/null 2>&1; then
-        rg -l -F -- "$tok" "$MM_VAULT/brain" 2>/dev/null || [ "$?" = 1 ] || [ "$eval_output" != 1 ] || exit 1
+        rg -l -F -- "$tok" "$MM_VAULT/brain" 2>/dev/null || [ "$?" = 1 ] || [ "$strict" != 1 ] || exit 1
       else
-        grep -rlF -- "$tok" "$MM_VAULT/brain" 2>/dev/null || [ "$?" = 1 ] || [ "$eval_output" != 1 ] || exit 1
+        grep -rlF -- "$tok" "$MM_VAULT/brain" 2>/dev/null || [ "$?" = 1 ] || [ "$strict" != 1 ] || exit 1
       fi
     done < "$tok_file" | sort -u > "$union_file" || { mmfs_rank_cleanup; return 1; }
   fi
@@ -796,18 +886,18 @@ mmfs_recall_ranked() {
           if rg -F -q -- "$tok" "$abs" 2>/dev/null; then
             tok_hits=$((tok_hits + 1))
             if [ -z "$snippet" ]; then
-              snippet="$(rg --no-heading -n -F -m 1 -- "$tok" "$abs" 2>/dev/null)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
+              snippet="$(rg --no-heading -n -F -m 1 -- "$tok" "$abs" 2>/dev/null)" || [ "$strict" != 1 ] || { mmfs_rank_cleanup; return 1; }
             fi
-          elif [ "$?" -gt 1 ] && [ "$eval_output" = 1 ]; then
+          elif [ "$?" -gt 1 ] && [ "$strict" = 1 ]; then
             mmfs_rank_cleanup; return 1
           fi
         else
           if grep -Fq -- "$tok" "$abs" 2>/dev/null; then
             tok_hits=$((tok_hits + 1))
             if [ -z "$snippet" ]; then
-              snippet="$(grep -nF -m 1 -- "$tok" "$abs" 2>/dev/null)" || [ "$eval_output" != 1 ] || { mmfs_rank_cleanup; return 1; }
+              snippet="$(grep -nF -m 1 -- "$tok" "$abs" 2>/dev/null)" || [ "$strict" != 1 ] || { mmfs_rank_cleanup; return 1; }
             fi
-          elif [ "$?" -gt 1 ] && [ "$eval_output" = 1 ]; then
+          elif [ "$?" -gt 1 ] && [ "$strict" = 1 ]; then
             mmfs_rank_cleanup; return 1
           fi
         fi
@@ -829,16 +919,14 @@ mmfs_recall_ranked() {
     done < "$union_file"
   fi
 
+  if [ "$paired" = 1 ] && [ -s "$scored_file" ]; then
+    mmfs_off_reference || { mmfs_rank_cleanup; return 1; }
+  fi
   if [ "$use_graph" = 1 ] && [ -s "$scored_file" ]; then
     LC_ALL=C sort -t $'\t' -k1,1nr -k5,5r "$scored_file" | mmfs_protect_hits > "$tmpa" ||
       { mmfs_rank_cleanup; return 1; }
   elif [ -s "$scored_file" ]; then
-    sort -t '	' -k1,1nr -k5,5r "$scored_file" | while IFS='	' read -r _th fpath hs ks updated title kind heat snippet; do
-      [ -n "$fpath" ] || continue
-      rank_a=$((rank_a + 1))
-      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$fpath" "$rank_a" "$hs" "$ks" "$updated" "$title" "$kind" "$heat" "$snippet"
-    done > "$tmpa" || { mmfs_rank_cleanup; return 1; }
+    mmfs_rank_off || { mmfs_rank_cleanup; return 1; }
   fi
   if [ ! -s "$tmpa" ]; then
     [ "$eval_output" = 1 ] || mmfs_log_recall "$trace" "" "q=$q_tok" "token_n=$token_n" "hits=0" "top="
@@ -869,35 +957,7 @@ mmfs_recall_ranked() {
     done < "$union_file"
   fi
 
-  # RRF merge: score = 1/(60+ra) + 1/(60+rb); missing rank=1000
-  awk -F'	' -v k=60 '
-    FNR==NR {
-      # list A: path ra hs ks updated title kind heat snippet
-      path=$1; ra=$2
-      meta[path]=$3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9
-      rankA[path]=ra
-      if ($10==1) protected[path]=1
-      next
-    }
-    {
-      path=$1; rb=$2
-      if (!(path in meta)) {
-        meta[path]=$3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9
-      }
-      rankB[path]=rb
-    }
-    END {
-      for (p in meta) {
-        ra = (p in rankA) ? rankA[p] : 1000
-        rb = (p in rankB) ? rankB[p] : 1000
-        score = 1.0/(k+ra) + 1.0/(k+rb)
-        if (p in protected) score=4-ra
-        split(meta[p], m, "\t")
-        # score hs ks updated path title kind heat snippet
-        printf "%.8f\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", score, m[1], m[2], m[3], p, m[4], m[5], m[6], m[7]
-      }
-    }
-  ' "$tmpa" "$tmpb" 2>/dev/null | sort -t'	' -k1,1nr -k2,2nr -k3,3nr -k4,4r > "$tmpm" || { mmfs_rank_cleanup; return 1; }
+  mmfs_merge_ranks || { mmfs_rank_cleanup; return 1; }
 
   local ranked hits=0 titles top_tok
   local ordered="$tmpm"
@@ -914,21 +974,19 @@ mmfs_recall_ranked() {
   hits="$(printf '%s\n' "$ranked" | grep -c . || true)"
   titles="$(printf '%s\n' "$ranked" | awk -F'	' '{ printf "%s%s", (NR>1?",":""), $6 }')"
   top_tok="$(printf '%s' "$titles" | tr ' \t\r\n' '_')"
-  mmfs_log_recall "$trace" "$ranked" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
-  if [ "$MM_EXPLAIN" = 1 ]; then
-    printf '%s\n' "$ranked" | mm_explain recall "" "$tmpa" "$tmpb"
-    local result=$?
-    mmfs_rank_cleanup
-    return "$result"
+  local rendered
+  if [ "$paired" = 1 ]; then
+    vector="$(mm_explain recall "" "$tmpa" "$tmpb" "$MM_REL_DIR/display" <<< "$ranked")" &&
+      rendered="$(mmfs_emit_recall <<< "$ranked")" &&
+      on_bytes="$(printf '%s\n' "$rendered" | wc -c | tr -d '[:space:]')" ||
+      { mmfs_rank_cleanup; return 1; }
   fi
-  printf '%s\n' "$ranked" | while IFS='	' read -r _sc _hs _ks _upd fpath title kind heat snippet; do
-    [ -n "$fpath" ] || continue
-    if [ "$MM_JSON" = 1 ]; then
-      printf '%s' "$snippet" | mmfs_json recall "$fpath" "$title" "$kind" "$heat" || exit 1
-    else
-      printf 'path=%s title=%s kind=%s heat=%s snippet=%s\n' "$fpath" "$title" "$kind" "$heat" "$snippet"
-    fi
-  done
+  mmfs_log_recall "$trace" "$ranked" "q=$q_tok" "token_n=$token_n" "hits=$hits" "top=$top_tok"
+  if [ "$paired" = 1 ]; then
+    printf '%s\n' "$rendered"
+  else
+    printf '%s\n' "$ranked" | mmfs_emit_recall
+  fi
   local emit_rc=$?
   mmfs_rank_cleanup
   return "$emit_rc"

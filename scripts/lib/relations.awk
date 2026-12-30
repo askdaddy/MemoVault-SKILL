@@ -52,7 +52,10 @@ function localpath(base,s,    parts,k,i,x) {
       base=parent(base)
     } else {
       base=base (length(base)?"/":"") x
-      if (base in symlinks) base=symlinks[base]
+      if (base in symlinks) {
+        if (exploring) return ""
+        base=symlinks[base]
+      }
     }
     if (base!="" && base !~ /^(brain|daily)(\/|$)/) return ""
     if (i<k && (base in notes)) return ""

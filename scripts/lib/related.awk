@@ -55,7 +55,7 @@ function inventory(p,    f,line,r,front,k,v,num,kind,status,tags,t,aliases) {
     k=substr(line,1,index(line,":")-1); v=scalar(substr(line,length(k)+2))
     if (k=="kind" && (v=="raw" || v=="snippet")) kind=v
     if (k=="status" && v=="superseded") status=v
-    if (k=="tags") tags=v
+    if (k=="tags") tags=(exploring ? tags " " v : v)
     if (k=="title") t=v
     if (k=="aliases") aliases=v
   }

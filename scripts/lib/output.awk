@@ -34,22 +34,27 @@ function remember(p,via,way,    k) {
   if ($10=="supports") supports[$1,$2]=1
   if ($10=="contradicts") disputes[$1,$2]=1
 }
-function evidence(p,origin,    i,k,r,conflict) {
+function emitOccurrence(r,via,way,masked,    conflict) {
+  printf "{\"via\":\""; escaped(via); printf "\""
+  field("direction",way); field("from",r[1]); field("to",r[2])
+  optional("relation",r[10]); optional("reason",masked?"":plain(r[11]))
+  field("status",!length(r[10])?"untyped":(length(r[11])?"stated":"missing_reason"))
+  conflict=(supports[r[1],r[2]] && disputes[r[1],r[2]])
+  printf ",\"conflict\":%s", (conflict?"true":"false")
+  if (exploring) printf ",\"redacted\":%s", (masked?"true":"false")
+  if (masked) printf ",\"line\":null"
+  else field("line",plain(r[9]))
+  printf ",\"start\":%d,\"end\":%d,\"link_start\":%d,\"link_end\":%d",r[3],r[4],r[5],r[6]
+  printf ",\"line_start\":%d,\"line_end\":%d}",r[7],r[8]
+}
+function evidence(p,origin,    i,k,r) {
   field("origin",origin)
   printf ",\"hops\":%d,\"evidence\":[", (origin=="fulltext" ? 0 : 1)
   for (i=1;i<=count[p];i++) {
     k=p SUBSEP i
     split(entry[k],r,"\t")
     if (i>1) printf ","
-    printf "{\"via\":\""; escaped(seed[k]); printf "\""
-    field("direction",direction[k]); field("from",r[1]); field("to",r[2])
-    optional("relation",r[10]); optional("reason",plain(r[11]))
-    field("status",!length(r[10])?"untyped":(length(r[11])?"stated":"missing_reason"))
-    conflict=(supports[r[1],r[2]] && disputes[r[1],r[2]])
-    printf ",\"conflict\":%s", (conflict?"true":"false")
-    field("line",plain(r[9]))
-    printf ",\"start\":%d,\"end\":%d,\"link_start\":%d,\"link_end\":%d",r[3],r[4],r[5],r[6]
-    printf ",\"line_start\":%d,\"line_end\":%d}",r[7],r[8]
+    emitOccurrence(r,seed[k],direction[k],0)
   }
   printf "]}\n"
 }

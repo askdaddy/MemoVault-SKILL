@@ -15,6 +15,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Follow up to two links with read-only `explore <note> --hops 2 --explain`.
+  Check the source of each step, alternative paths and expansion limits.
+  Default recall stays at one hop. Compare exploration and an experimental
+  query policy on isolated fixtures, with separate latency reports (#45).
+
 - Find unlinked notes from an existing note or a bounded stdin draft with
   read-only `related --json`. Inspect shared evidence before deciding whether
   to link. Protocol r5 keeps the existing read budget and capture consent

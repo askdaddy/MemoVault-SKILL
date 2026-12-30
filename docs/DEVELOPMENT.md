@@ -497,3 +497,86 @@ digest privately with the tested revisions.
   the planted identifier. The existing P50/P95 and failure rules apply.
   These timings measure a synthetic workload. They say nothing about
   real adoption, and unsupported versions have no timing baseline.
+
+### Checking additional citations
+
+Use the [local comparison setup](#comparing-local-versions) with the
+merged #45 commit `9647e2d` in the `git archive` command. Inside that subshell run the
+following commands against the [synthetic example](../scripts/e2e/fixtures/reuse).
+Keep the fixture copy outside both checkouts and the caller vault.
+
+```bash
+cp -R scripts/e2e/fixtures/reuse "$scratch/reuse"
+./scripts/e2e/compare.sh "$scratch/base" . --reuse "$scratch/reuse"
+./scripts/e2e/compare.sh "$scratch/base" . --bench-reuse 100
+```
+
+The driver compares ordinary graph-on and independent `--no-graph`
+output byte for byte across the two checkouts. It then checks that the
+candidate's paired display matches ordinary graph-on, including the full
+ordered path vector in its single traced event. It checks every displayed
+path's graph-off rank, both byte counts including newlines and the complete
+independent graph-off list. A displaced path has no slot in the event.
+The frozen graph-off list supplies its identity for calibration only.
+
+Use only approved, disposable offline inputs with the same restrictions
+as [other fixtures](#supplying-a-separate-fixture). This mode needs just
+`brain/` and two headerless TSV files. Keep the original revision, backend
+and input manifest privately. The release number alone cannot identify
+the scoring policy.
+
+- `reuse.tsv` gives a unique ASCII case ID, exact query with single spaces
+  between tokens, positive K and ordered graph-off paths. Separate paths
+  with commas and use `-` for an empty display.
+- `history.tsv` gives one historical attempt per row with case ID, query,
+  K, policy, original `brain/` fingerprint and ordered graph-on paths.
+  Keep unknown K missing. A dash for the fingerprint means unverified.
+  Never substitute a digest computed at replay time for a missing original.
+
+Expect four calibrations and twelve synthetic historical attempts.
+Four match the original snapshot and one reproduces the order with
+unverified provenance (`diagnostic`). Exclude one missing key, three
+query/K/policy mismatches, two list differences and one snapshot mismatch.
+The list differences include A,D,B in place of A,B,D. Matching membership
+alone would admit that row. Keep both replay groups apart from same-call
+observations. No historical row is imported into the staged ledger.
+
+Only the exact bundled note fingerprint enables the citation exercise.
+Each group starts with a fresh local ledger. Compare the two outcomes.
+
+| Synthetic group | Ordinary baseline | Paired candidate |
+|---|---|---|
+| A links to B, D links to A | Nine positions across three attempts. Read D, cite B twice on one attempt and A once on another. Three events reach two distinct positions. | B is absent from graph-off. A stays first. One of two cited positions is additional and comes from a link. |
+| Six matching notes without edges | Both lists have five positions. Cite the oldest exact filename match once. | Protection moves that full-text match to first and displaces one newer file. One of one cited positions is additional. Zero come from links. |
+
+For a mixed ledger, run ordinary and paired recalls with distinct traces
+in the same disposable vault. Check `observe --reuse --json` for separate
+cohorts and unpaired calls. Drop `--paired` and use ordinary `observe`
+to return to the default workflow. Leave prior rows in place.
+
+`--bench-reuse` uses a single seeded ring at K=5 and the same text output
+and trace length in both modes. It resets the synthetic ledger before
+each timing and compares each row's bytes including the newline to the
+ordinary row on that checkout. Use the [timing and failure rules](#detecting-incomplete-comparisons)
+above. Record unsupported versions and untested platforms separately.
+
+#### Reviewing answer evidence independently
+
+Freeze the sampling window and selection rule first. Review both additional
+citations in this small exercise. Give two reviewers the task, original
+answer if available and cited passage. Withhold ranks, origins and mode
+until both record a judgment. Classify each claim as supported and useful,
+irrelevant, incorrect or impossible to judge. Record the number sampled,
+missing answers or sources, disagreements and their resolution. Share
+only aggregate counts.
+
+- For “When should the sample be read?”, the answer “Read the sample
+  after ten minutes.” agrees with B and directly answers the question.
+- For “What does Signal46 mark?”, the source exists but the answer is
+  missing. Classify it as impossible to judge.
+
+A useful citation alone cannot establish improvement over an alternative
+answer. Assess real traffic separately with explicit authorization,
+identifiable policies, a sufficient observation window and sample and
+coverage thresholds agreed in advance. Without those conditions, report
+insufficient evidence and leave natural benefit unverified.

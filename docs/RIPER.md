@@ -1482,3 +1482,17 @@ The acceptance thresholds and fixture remain unchanged.
   and paired evaluation with checks against source bytes.
 - Review tracks verified paths, displacement, platform checks and costs
   in [Issue #45](https://github.com/askdaddy/MemoVault-SKILL/issues/45).
+
+## 2026-12-30 - Issue #46 - Measure additional cited results
+
+- Research reproduced three citation events reaching two positions.
+  An edgeless fixture also gained a result through exact-hit protection.
+- Innovate compared filtering neighbors, replaying old requests and
+  reusing the graph-off sort before protection. Only the last approach
+  keeps the original scores and recovers displaced results in one call.
+- Plan approved explicit local pairing, separate replay diagnostics,
+  independent answer review and no natural collection by default.
+- Execute added versioned position summaries, read-only reuse reporting
+  and independent offline checks on the merged #45 baseline.
+- Review tracks synthetic evidence and the limits of natural attribution
+  in [Issue #46](https://github.com/askdaddy/MemoVault-SKILL/issues/46).

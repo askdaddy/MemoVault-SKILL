@@ -9,7 +9,11 @@ $1 ~ /^(visible_from|visible_to|invalid_timestamps|future_timestamps)$/ {
 {
     block="metrics"
     key=$1
-    if (key ~ /^(origin|rank|agent)_/) {
+    if (reuse && key ~ /^(cohorts|moves|signals|evidence)[.]/) {
+        split(key,parts,"[.]")
+        block=parts[1] "." parts[2]
+        key=parts[3]
+    } else if (key ~ /^(origin|rank|agent)_/ && key !~ /^rank_(up|down|same)_/) {
         split(key,parts,"_")
         if (parts[1]=="rank") block="ranks." parts[2]
         else if (key=="origin_coverage_rate") block="metrics"
@@ -62,12 +66,19 @@ function ratio(win,section,name,numerator,denominator,    n,d) {
     d=value[win,section,denominator]
     metric(name,(d ? int(n*100/d) : 0),(d ? "" : "empty_denominator"))
 }
+function missing(win,section,k,v) {
+    if (k~/^(on_bytes|off_bytes|byte_delta)_7d$/)
+        return (value[win,section,"byte_pairs_7d"] ? "" : "no_comparable_bytes")
+    if (v>=0) return ""
+    if (v==-2) return "no_item_evidence"
+    if (v==-3) return "no_matched_outcome"
+    return (k=="shared_paths_7d" ? "insufficient_callers" : "empty_denominator")
+}
 function metrics(win,section,    i,k,v,why) {
     for (i=1; i<=nk[win,section]; i++) {
         k=order[win,section,i]
         v=value[win,section,k]
-        why=(v>=0 ? "" : (k=="shared_paths_7d" ? "insufficient_callers" : "empty_denominator"))
-        metric(k,v,why)
+        metric(k,v,missing(win,section,k,v))
     }
     if (group=="agent" && section ~ /^groups[.]/) {
         ratio(win,section,"recall_hit_rate","recall_hits_7d","recall_7d")
@@ -99,6 +110,12 @@ function window(win,left,right) {
     close_object()
     groups(win,"ranks")
     if (group!="") groups(win,"groups")
+    if (reuse) {
+        groups(win,"cohorts")
+        groups(win,"moves")
+        groups(win,"evidence")
+        groups(win,"signals")
+    }
     close_object()
 }
 function differences(    i,k,c,p,why,unit) {
@@ -108,7 +125,7 @@ function differences(    i,k,c,p,why,unit) {
         c=value["current","metrics",k]
         p=value["previous","metrics",k]
         why=""
-        if (c<0 || p<0) why="undefined_window"
+        if (missing("current","metrics",k,c) || missing("previous","metrics",k,p)) why="undefined_window"
         else if (info["visible_from"]=="" || info["visible_from"]>boundary) why="no_previous_evidence"
         else if (k ~ /^(shared_paths_|graph_enabled_|graph_disabled_|exposure_|origin_coverage_)/ &&
                  (value["current","metrics","graph_unknown_7d"] || value["previous","metrics","graph_unknown_7d"]))
@@ -123,6 +140,7 @@ END {
     begin_object("")
     emit("schema_version",1)
     emit("status","readable","string")
+    if (reuse) emit("report","reuse","string")
     emit("observed_at",now,"string")
     emit("visible_from",info["visible_from"],info["visible_from"]=="" ? "null" : "string")
     emit("visible_to",info["visible_to"],info["visible_to"]=="" ? "null" : "string")

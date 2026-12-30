@@ -39,6 +39,11 @@ are optional.
   for paired graph evaluation and isolated CLI benchmarks. Check
   `complete=1`, independent gains, unresolved targets and conflicts.
   An unreadable report can mean a directory lacks traversal permission.
+- To check whether a cited result would still appear with the graph off,
+  add `--paired` to a traced graph-on recall. Use `observe --reuse` to
+  [separate linked additions from full-text reordering](SKILL.md#checking-added-citations).
+  A display alone earns no citation. Omit `--paired` to stop. Keep
+  `$AGENT_MEMO_VAULT/.memovault/ledger.log` private.
 - **Offline development comparison.** Run
   [the same corpus on two local versions](docs/DEVELOPMENT.md#comparing-local-versions)
   with graph expansion off and on. Inspect entry ranks, coverage by direction,

@@ -15,6 +15,11 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Opt into a local graph-off comparison with tracked `recall --paired`.
+  Inspect added citations, full-text rank changes, displacement and byte
+  costs with read-only `observe --reuse`. Offline controls test attribution.
+  Benefits for real answers remain unverified (#46).
+
 - Follow up to two links with read-only `explore <note> --hops 2 --explain`.
   Check the source of each step, alternative paths and expansion limits.
   Default recall stays at one hop. Compare exploration and an experimental

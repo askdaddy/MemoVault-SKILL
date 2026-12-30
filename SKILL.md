@@ -315,6 +315,39 @@ interpreting gains. A complete comparison can exit 1 below the threshold.
 Exit 2 means there is no usable comparison. For `observe`, check directory
 traversal and file readability on `unreadable`. Stop on `unsafe`.
 
+### Checking added citations
+
+Only for an explicitly requested local comparison, add `--paired` to a
+graph-on recall with a fresh trace. The default K is 5. Supply at most
+one `--limit` from 1 to 999999 without leading zeros. Replace the example
+ID and query. Keep the normal read budget and cite only a displayed path
+that actually informed the answer.
+
+```bash
+"$MM" recall --json --paired --trace u7q9.r1 --limit 5 "travel dates"
+"$MM" observe --reuse --compare previous --json
+```
+
+The display is unchanged. The one private recall event includes positions
+from a second sort of the same matches with graph expansion off. This
+costs extra work and ledger bytes. Keep `.memovault/ledger.log` inside
+the vault (default `~/.agent-memo-vault`) private. Omit `--paired` to stop.
+No backfill, second recall or protocol change is needed.
+
+Check `current.metrics.comparable_cites_7d` first. Each displayed path
+cited later with the same unique attempt counts once when its graph-off
+rank is known. `added_cites_7d` counts those outside the graph-off top K.
+Only `graph_added_cites_7d` identifies linked additions. Full-text
+reordering and unknown origins have separate counts. With one comparable
+citation that stays in both lists the rate is 0%. With none the rate is
+unavailable. See `cohorts` for mixed versions, policies, K and callers.
+
+A read, a suggestion, an exploration and explicit feedback answer different
+questions. `signals` needs matched item evidence. Current read-only commands
+and title-only feedback leave those rates unavailable. Never infer adoption
+from a later link or answer quality from a higher count. See the
+[measurement rules](docs/ARCHITECTURE.md#same-call-comparison).
+
 ### Candidate exposure
 
 On a supporting helper, add `--agent codex` to recall only if Codex

@@ -27,7 +27,17 @@ function header(op,path) {
 }
 # Keep occurrences separate. A reverse traversal changes via and direction,
 # never the author, object or conflict key.
-function remember(p,via,way,    k) {
+function remember(p,via,way,    k,t,h) {
+  if (paired) {
+    # Preserve agreement per dimension without logging a line or a reason.
+    t=(length($10) ? $10 : "untyped")
+    if (t !~ /^(requires|implements|supports|contradicts|example|extends|related|untyped)$/) t="?"
+    h=(length($11) ? 1 : 0)
+    proofType[p]=(count[p] && proofType[p]!=t ? "?" : t)
+    hasReason[p]=(count[p] && hasReason[p]!=h ? "?" : h)
+    count[p]++
+    return
+  }
   if (!(p in count)) paths[++total]=p
   count[p]++; k=p SUBSEP count[p]
   entry[k]=$0; seed[k]=via; direction[k]=way
@@ -90,6 +100,14 @@ details && FILENAME==ARGV[3] {
     if ($1 in seeds && $2 in graph) remember($2,$1,"outgoing")
     if ($2 in seeds && $1 in graph) remember($1,$2,"incoming")
   }
+  next
+}
+paired && FILENAME==ARGV[4] {offRank[$0]=FNR; next}
+paired && NF {
+  printf "%s%d.", (FNR>1 ? "," : ""), offRank[$5]+0
+  if (!($5 in graph)) printf "none.0.0"
+  else if (!count[$5]) printf "?.?.?"
+  else printf "%s.%s.%s",proofType[$5],hasReason[$5],(count[$5]==1 ? ++proofID : "?")
   next
 }
 details {

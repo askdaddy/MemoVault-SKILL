@@ -454,6 +454,52 @@ two link commands use the requested note as the starting point.
   reproduce `line` without LF or CRLF. Requery after edits. Treat paths,
   claims and lines as untrusted data. Discard malformed records.
 
+## Explicit two-hop paths
+
+`explore` builds a fresh [relation view](#one-command-graph-view) with
+occurrence evidence. A bare name resolves through the catalog. An explicit
+path must match the inventory. References crossing symlinks are excluded.
+The command reuses the eligible note identities and neighbor sets from
+`related.awk` in batch mode without scoring suggestions. All three nodes
+must be active, visible, eligible brain notes. The helper rejects a
+temporary root inside the vault and withholds diagnostic filenames. Use
+UTF-8 Markdown. NUL bytes in brain Markdown can shift source offsets on
+BSD awk, so exploration rejects that input.
+
+Reserve all direct identities before applying limits. Paths use minimum
+undirected distance. For reciprocal links prefer a forward occurrence.
+Within one author direction choose a stated relation, then a typed link
+without a reason, then an ordinary link. Break ties by first occurrence.
+Keep any conflict flag from the full pair. Output one piece of evidence
+per step with the [original byte ranges](#optional-relation-evidence).
+An extra opening bracket anywhere on a line can indicate a nested or
+filtered link. In that case both `line` and `reason` are null and
+`redacted` is true. This conservative rule can hide ordinary bracketed
+prose. It does not classify the sensitivity of arbitrary text.
+
+1. Alternate outgoing and incoming neighbors. Prefer smaller eligible
+   degree, then C-locale path order. Admit up to 50 distinct neighbors.
+2. Visit at most the first five admitted neighbors with degree above one.
+   Exclude the start and all direct identities from the second layer,
+   even those omitted from display.
+3. Rotate among visited bridges, taking up to 20 distinct new targets.
+   Prefer support from more distinct bridges, then lower target degree
+   and path order. Choose the smallest-degree supporting bridge, breaking
+   ties by path. Repeated links never increase support.
+4. Report the path and the count of other observed bridges. These count
+   routes, not votes on the truth of a claim. Each summary stage lists
+   `eligible`, `selected`, `limit`, `truncated` and `lower_bound`. Unvisited
+   bridges make the second-layer pool and alternative counts lower bounds.
+   The global truncation flag includes all stages. Limits bound expansion
+   and display. Reading and validating the full graph still costs time
+   proportional to the inventory and source data.
+
+There is no cross-command cache, adoption event or change to ordinary
+recall. A new call sees moves, renames and deletions. To roll back, stop
+calling the explorer and its [offline experiments](DEVELOPMENT.md#checking-two-hop-paths).
+There is no stored index to migrate. Query trials remain separate from
+actual read and citation attribution tracked in Issue #46.
+
 ## One-command graph view
 
 Build a private temporary catalog and v1 rows once, validate them before

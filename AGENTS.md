@@ -65,6 +65,7 @@ scripts/
   lib/fs.sh            vault markdown runtime (heredoc, rg/grep, awk)
   lib/relations.sh     build the per-command note catalog and graph
   lib/relations.awk    resolve Wiki and local Markdown links with byte spans
+  lib/explore.awk      bounded two-hop paths and per-step evidence
   lib/rewrite.sh       stage, check and recover moves and renames
   lib/rewrite.awk      render link and title edits
   lib/classify.sh      domain/heat/MOC helpers
@@ -109,13 +110,17 @@ verify edits to supported Wiki and local Markdown links. If a command reports
 | Capture and edit | `new`, `append`, `prepend`, `distill`, `supersede`, `daily`, `daily:append` |
 | Retrieve and reuse | `search`, `recall`, `read`, `cite`, `feedback`, `dedupe`, `suggest`, `snip` (`snippet`) |
 | Classify and organize | `tags`, `tag` (`by-tag`), `by-heat`, `promote`, `moc`, `move`, `rename` |
-| Inspect links | `links`, `backlinks`, `orphans`, `unresolved` |
+| Inspect links | `links`, `backlinks`, `explore`, `orphans`, `unresolved` |
 | Observe and evaluate | `health` (`stats`), `misses`, `observe`, `eval`, `bench`, `ledger:rotate` |
 
 ### Runtime behavior
 
 `recall` accepts flags before or after the query (`recall --limit 5 "tokens"`);
 a missing query is an error so `--limit` cannot be logged as `q=`.
+
+Use `explore <note> --hops 2 --explain` to follow existing links from a
+unique entry without writing notes or attribution events. Check each
+edge and the final budget summary. Ordinary recall stays at one hop.
 
 Use `observe --compare previous` for a read-only comparison of adjacent
 168-hour ledger windows. Keep the query details from `misses` private.

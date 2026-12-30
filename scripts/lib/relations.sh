@@ -55,7 +55,7 @@ mm_rel_prepare() {
   : > "$MM_REL_DIR/names" &&
     mm_relation_files > "$MM_REL_DIR/files" &&
     LC_ALL=C MV_ROOT="$MM_VAULT" MV_LOOKUP="" MV_CATALOG="$MM_REL_DIR/names" MV_PROOF="$MM_REL_DIR/proof" \
-      awk -v explain="${MM_EXPLAIN:-0}" -f "$MM_ROOT/lib/relations.awk" < "$MM_REL_DIR/files" > "$MM_REL_DIR/rows" &&
+      awk -v exploring="${1:-0}" -v explain="${MM_EXPLAIN:-0}" -f "$MM_ROOT/lib/relations.awk" < "$MM_REL_DIR/files" > "$MM_REL_DIR/rows" &&
     mm_check_relations "$MM_REL_DIR/rows" || mm_die "cannot build complete relation view"
 }
 
@@ -104,4 +104,52 @@ mm_explain() {
   [ -z "$MM_REL_DIR" ] || proof="$MM_REL_DIR/proof"
   LC_ALL=C MV_OP="$1" MV_NOTE="$2" awk -F '\t' -v details=1 \
     -f "$MM_ROOT/lib/output.awk" "$3" "$4" "$proof" -
+}
+
+# Explicit exploration reuses the eligible identity and neighbor inventory
+# from related, with no feature scoring and no search or ledger writes.
+mm_explore() {
+  local ref="" hops=0 MM_EXPLAIN=0 tmp
+  local usage="usage: explore <note> --hops 2 --explain"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --hops)
+        [ "$hops" = 0 ] && [ "${2:-}" = 2 ] || mm_die "$usage"
+        hops=2; shift 2 ;;
+      --explain)
+        [ "$MM_EXPLAIN" = 0 ] || mm_die "$usage"
+        MM_EXPLAIN=1; shift ;;
+      -*|/*|'') mm_die "$usage" ;;
+      *)
+        [ -z "$ref" ] && mm_path_syntax "$1" || mm_die "$usage"
+        ref="$1"; shift ;;
+    esac
+  done
+  [ -n "$ref" ] && [ "$hops" = 2 ] && [ "$MM_EXPLAIN" = 1 ] || mm_die "$usage"
+  [ -d "$MM_VAULT/brain" ] && [ ! -L "$MM_VAULT/brain" ] || mm_die "explore: inaccessible brain"
+  tmp="$(mm_path_physical "${TMPDIR:-/tmp}")" || mm_die "explore: invalid temporary root"
+  case "$tmp/" in "$MM_PHYSICAL"|"$MM_PHYSICAL/"*) mm_die "explore: temporary root inside vault" ;; esac
+  # Do not relay filenames from traversal or parser diagnostics.
+  (mm_explore_view "$ref") 2>/dev/null || mm_die "explore: unavailable source or incomplete view"
+}
+
+mm_explore_view() {
+  local ref="$1" file nulls
+  mm_rel_prepare 1
+  # BSD awk silently truncates a line at NUL, shifting every later offset.
+  # Only stream regular Markdown from the already checked brain tree.
+  nulls="$(find "$MM_VAULT/brain" -type f -name '*.md' -exec cat {} + |
+    LC_ALL=C tr -cd '\000' | wc -c)" && [ "$nulls" -eq 0 ] || return 1
+  # Only a literal inventory path or a unique catalog identity is valid.
+  # Never resolve a bare name through a filesystem alias at the vault root.
+  case "$ref" in
+    */*) file="$ref"; [[ "$file" = *.md ]] || file="$file.md" ;;
+    *)
+      file="$(mmfs_find_note "$ref" 2>/dev/null)" || mm_die "explore: unavailable source"
+      file="${file#"$MM_VAULT"/}" ;;
+  esac
+  LC_ALL=C MV_ROOT="$MM_VAULT" MV_NOTE="$file" awk -F '\t' \
+    -v related=1 -v batch=1 -v exploring=1 -f "$MM_ROOT/lib/output.awk" \
+    -f "$MM_ROOT/lib/related.awk" -f "$MM_ROOT/lib/explore.awk" \
+    "$MM_REL_DIR/files" "$MM_REL_DIR/rows" "$MM_REL_DIR/proof"
 }

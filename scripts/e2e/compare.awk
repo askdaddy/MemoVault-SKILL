@@ -80,7 +80,9 @@ FILENAME==ARGV[3] {
     relation[explanations]=$4; why[explanations]=($5=="-"?"":$5)
     review[explanations]=$6
   }
-  else if ($1=="path" && NF==4 && linked[a,b] && linked[b,resolve($4)] && a!=resolve($4) && !linked[a,resolve($4)]) paths++
+  else if ($1=="path" && NF==4 && linked[a,b] && linked[b,resolve($4)] && a!=resolve($4) && !linked[a,resolve($4)]) {
+    startNode[++paths]=a; viaNode[paths]=b; endNode[paths]=resolve($4)
+  }
   else if ($1=="draft" && NF==5) {
     drafts++; d="d" drafts
     raw[d]=$4; domain[d]=$3; gold[d]=resolve($5)
@@ -154,7 +156,7 @@ function explanation(side,    a,b,i,k,missing,other,t,s,c,m,f,checked,ok,hit,cor
 
 FILENAME==ARGV[6] {occurrence("base"); next}
 FILENAME==ARGV[7] {occurrence("candidate"); next}
-{
+FILENAME==ARGV[4] || FILENAME==ARGV[5] {
   m=(FILENAME==ARGV[4] ? 1 : 3)+($3=="on")
   q=$2
   if (finished[m,q] || ($3!="on" && $3!="off")) reject()
@@ -164,6 +166,7 @@ FILENAME==ARGV[7] {occurrence("candidate"); next}
     if (rank[m,q,j]) reject()
     pos=++hits[m,q]
     rank[m,q,j]=pos
+    if (exploring && m==4) onList[q,pos]=j
     ordered[m,q]=ordered[m,q] (pos>1?",":"") "n" j
   } else if ($1=="end" && hits[m,q]+0==$4) finished[m,q]=1
   else reject()
@@ -392,5 +395,5 @@ END {
   if (structural) exit 0
   printf "capability=related status=not_measured mode=--related hidden=%d drafts=%d\n",one,drafts
   explanation("base"); explanation("candidate")
-  printf "capability=two_hop status=unavailable reason=not_implemented cases=%d\n",paths
+  if (!exploring) printf "capability=two_hop status=not_measured mode=--explore cases=%d\n",paths
 }

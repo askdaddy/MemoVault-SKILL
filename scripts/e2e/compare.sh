@@ -140,9 +140,9 @@ main() {
   separate "$base" "$candidate" || fail overlap
   fixture="$here/fixtures/connection"
   case "${3:-}" in
-    --fixture|--related) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
+    --fixture|--related|--explore) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
       separate "$fixture" "$base" && separate "$fixture" "$candidate" || fail overlap ;;
-    --bench|--bench-related) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
+    --bench|--bench-related|--bench-explore) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
     '') [ "$#" = 2 ] || fail usage ;;
     *) fail usage ;;
   esac
@@ -162,6 +162,17 @@ main() {
   printf 'format=mv-comparison-v1 platform=%s backend=%s\n' "$platform" "$backend" > "$root/header"
   stage "$base" "$root/base" >> "$root/header" 2>/dev/null || fail base
   stage "$candidate" "$root/candidate" >> "$root/header" 2>/dev/null || fail candidate
+  exploring=0
+  case "${3:-}" in
+    --bench-explore)
+      . "$here/explore-bench.sh" || fail driver
+      cat "$root/header"
+      explore_bench "$4" 2>/dev/null
+      return $? ;;
+    --explore)
+      . "$here/verify-explore.sh" || fail driver
+      exploring=1 ;;
+  esac
   if [ "${3:-}" = --related ] || [ "${3:-}" = --bench-related ]; then
     . "$here/association.sh" || fail driver
     if [ "$3" = --bench-related ]; then
@@ -221,22 +232,27 @@ scan() (
 # Validate completeness and the independent CLI prefixes against eval's
 # strict search path. A low score is valid only with a complete paired run.
 replay() {
-  local dir="$1" group="$2" id query target flag k rc=0
+  local dir="$1" group="$2" id query target flag k rc=0 ceiling=100 nodes
   local cases="$dir/vault/cases.tsv" rows="$dir/results" max="$dir/max"
+  # Include every direct match when identifying the protected query seeds.
+  if [ "$exploring" = 1 ] && [ "$group" = relevance ]; then
+    nodes="$(awk 'END{print NR}' "$dir/paths")" || return 1
+    if [ "$nodes" -gt 100 ]; then ceiling="$nodes"; fi
+  fi
   : > "$rows" || return 1
   while IFS=$'\t' read -r id query target; do
     for flag in off on; do
       set -- recall "$query"
       [ "$flag" = on ] || set -- "$@" --no-graph
-      for k in 100 1 3 5 10; do
+      for k in "$ceiling" 1 3 5 10; do
         invoke "$dir" "$@" --limit "$k" | awk '
           !/^path=.* title=.* kind=.* heat=.* snippet=/ {exit 1}
           {sub(/^path=/,""); sub(/ title=.*/,""); print}
         ' > "$dir/list" || return 1
-        if [ "$k" = 100 ]; then
+        if [ "$k" = "$ceiling" ]; then
           cp "$dir/list" "$max" || return 1
-          awk -v id="$id" -v mode="$flag" '
-            NR>100 || seen[$0]++ {exit 1}
+          awk -v id="$id" -v mode="$flag" -v ceiling="$ceiling" '
+            NR>ceiling || seen[$0]++ {exit 1}
             {print "rank\t" id "\t" mode "\t" $0}
             END {print "end\t" id "\t" mode "\t" NR+0}
           ' "$max" >> "$rows" || return 1
@@ -246,7 +262,7 @@ replay() {
       done
     done
   done < "$cases"
-  invoke "$dir" eval --fixture "$dir/vault" --compare-graph --limit 100 > "$dir/pair" || rc=$?
+  invoke "$dir" eval --fixture "$dir/vault" --compare-graph --limit "$ceiling" > "$dir/pair" || rc=$?
   [ "$rc" -le 1 ] || return 1
   awk -F '\t' -v rc="$rc" '
     FILENAME==ARGV[1] {want[$1]=$3; n++; next}
@@ -297,6 +313,23 @@ controls() {
   mv "$dir/vault" "$dir/control" && mkdir "$dir/vault"
 }
 
+# Verify the public command against the untouched snapshot, before any probes.
+# Only an absent capability is optional. A failed call must stop the report.
+explore_collect() {
+  local dir="$1" entry help
+  help="$(invoke "$dir" help)" || return 1
+  if [[ "$help" != *"  explore "* ]]; then
+    printf 'unsupported\n'
+    return
+  fi
+  while IFS= read -r entry; do
+    printf 'entry\t%s\n' "$entry" &&
+      invoke "$dir" explore "$entry" --hops 2 --explain > "$dir/explored" &&
+      explore_verify "$dir" "$entry" "$dir/explored" || return 1
+  done < "$dir/paths"
+  [ "$(fingerprint "$dir/vault")" = "$corpus" ]
+}
+
 collect() {
   local dir="$1" path token id
   controls "$dir" && cp -R "$fixture/." "$dir/vault/" &&
@@ -305,6 +338,11 @@ collect() {
     scan "$dir" evidence > "$dir/graph" || return 1
   awk -F '\t' '$1=="node"{if(NF!=5) exit 1; print $2} END{if(!NR)exit 1}' "$dir/graph" > "$dir/paths" &&
     [ -s "$dir/paths" ] || return 1
+  if [ "$exploring" = 1 ]; then
+    failure="${dir##*/}_explore"
+    explore_collect "$dir" > "$dir/exploration" || return 1
+    failure="${dir##*/}_replay"
+  fi
   : > "$dir/data" || return 1
   # Relevance is measured before probes change the input text.
   awk -F '\t' '
@@ -340,9 +378,13 @@ compare() {
   cmp -s "$root/base/graph" "$root/candidate/graph" &&
     [ "$(fingerprint "$fixture")" = "$corpus" ] || return 1
   failure=invalid_records
-  awk -f "$here/compare.awk" "$root/base/graph" "$fixture/queries.tsv" \
+  set -- "$root/base/graph" "$fixture/queries.tsv" \
     "$fixture/expect.tsv" "$root/base/data" "$root/candidate/data" \
-    "$root/base/proof" "$root/candidate/proof" || return 1
+    "$root/base/proof" "$root/candidate/proof"
+  if [ "$exploring" = 1 ]; then
+    set -- -v exploring=1 -f "$here/exploration.awk" "$@" "$root/base/exploration" "$root/candidate/exploration"
+  fi
+  awk -f "$here/compare.awk" "$@" || return 1
   printf 'complete=1 failures=0\n'
 }
 

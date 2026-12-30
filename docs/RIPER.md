@@ -1468,3 +1468,17 @@ The acceptance thresholds and fixture remain unchanged.
   and r5 capture guidance. The helper never adopts suggestions itself.
 - Review tracks the exact revisions, costs, disputed cases and boundaries
   in [Issue #44](https://github.com/askdaddy/MemoVault-SKILL/issues/44).
+
+## 2026-12-30 - Issue #45 - Trace an explicit two-hop path
+
+- Research reproduced the missing counterexample on merged #44 even at
+  limit 100. The old helper returned the shared premise but missed the
+  author of the counterexample.
+- Innovate compared recursive CLI calls and persistent indexing with
+  reuse of one command's identity and evidence view.
+- Plan approved explicit note exploration and a separate offline query
+  experiment. Default recall continues to follow only one hop.
+- Execute added bounded expansion, source ranges, truncation reporting
+  and paired evaluation with checks against source bytes.
+- Review tracks verified paths, displacement, platform checks and costs
+  in [Issue #45](https://github.com/askdaddy/MemoVault-SKILL/issues/45).

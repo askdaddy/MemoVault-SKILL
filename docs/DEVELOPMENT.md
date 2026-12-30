@@ -366,6 +366,69 @@ claim against the source. `reviewed` counts matched, judged cases over
 all expectations. `correct` uses the reviewed cases as its denominator
 and is unavailable without judgments. Keep private examples local.
 
+### Checking two-hop paths
+
+Use the scratch directory and isolated caller from the comparison example.
+For the pre-exploration baseline, archive the merged #44 commit `7dc674d`
+into the empty base directory. The
+[ten-note fixture](../scripts/e2e/fixtures/exploration) includes two disjoint
+components. One has A pointing to B, C pointing to B and D pointing to A.
+The other has competing targets for the last replaceable position.
+
+```bash
+cp -R scripts/e2e/fixtures/exploration "$scratch/paths"
+./scripts/e2e/compare.sh "$scratch/base" . --explore "$scratch/paths" > "$scratch/paths.out"
+grep -E '^(exploration|unchanged|insertion|ranking|impact|stratum|complete)=' "$scratch/paths.out"
+./scripts/e2e/compare.sh "$scratch/base" . --bench-explore 100
+```
+
+Check `unchanged` for exact agreement of both ordinary recall modes across
+the two runtimes, including entry probes. Read three results separately.
+
+1. **Paths.** Before adding probes, run the public explorer on each eligible
+   note. A separate verifier checks both endpoints, the traversal and author
+   directions, byte ranges, source lines or redaction, shortest distance and
+   summary counts against a separate scan. Missing or invalid records abort
+   scoring. A version without the command is marked unavailable. At each K,
+   `exploration` counts ordered targets by shortest distance, plus verified
+   edges and complete paths among the first K displayed paths. A displayed
+   two-hop path contributes two edges. `expected_paths` checks the exact
+   primary bridge in each `path` row. `truncated` counts entries that hit a
+   traversal budget, independent of K. Gains and losses compare with that
+   runtime's default single-keyword probe. Allow for the probe's seed
+   consuming a position that explicit exploration leaves for a neighbor.
+2. **Query experiment.** Compare `candidate-off`, `candidate-on` and
+   `candidate-trial` on the same labeled queries. The trial uses the first
+   five full-text hits in graph-on order, identified against the complete
+   graph-off set. It interleaves verified paths across seeds, admitting up
+   to 50 distinct neighbors, five non-leaf bridges and 20 new two-hop
+   targets. A direct match or a neighbor of any seed is ineligible as a
+   two-hop target. The first candidate fills a vacancy or replaces the last
+   outgoing graph seat among the first five. Direct and reverse-only seats
+   stay put. With no eligible seat the list stays unchanged. A displaced
+   item moves to sixth. Remaining candidates append only after five occupied
+   positions. Public recall keeps its ordinary one-hop behavior.
+3. **Judgments.** `ranking` uses query-level hits and negative false returns.
+   `impact` counts gained and lost accepted targets, direct matches leaving K
+   and distractors displacing accepted results. Unjudged replacements are
+   separate. For cases with an insertion, `stratum` groups changes in accepted
+   target counts by single or multiple text matches, bridge degree and
+   observed route count. These groups overlap. In the sample q1 gains C via B.
+   At five, q2 benefits from inserting U and q3 loses the accepted S to
+   the same U. Such labels cannot establish actual citation or answer quality.
+
+To check failure behavior, edit only the disposable copy. Delete the line
+linking A to B in `brain/lab/A.md` and repeat the comparison. The stale
+`path` expectation must fail. Remove just that expectation, retain q1 and
+repeat. C must no longer appear in q1. Keep the changed corpus digest
+separate from the original run.
+
+`--bench-explore` uses the same sizes and percentile rules as `--bench`.
+It alternates the two versions on a ring, an eight-edge ring and a ring
+with a high-degree bridge. Each shape uses a single seed for graph-off
+and graph-on recall at five, plus a separate explicit exploration of
+Node0. Record absolute exploration times for supported versions only.
+
 ### Detecting incomplete comparisons
 
 Require exit 0 and the final `complete=1 failures=0` for a quality report.

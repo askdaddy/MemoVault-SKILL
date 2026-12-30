@@ -44,7 +44,7 @@ are optional.
   with graph expansion off and on. Inspect entry ranks, coverage by direction,
   labeled relevance and hidden-edge controls separately from observed use.
 - **Observability:** `cite`, `feedback`, `suggest`, `health`/`stats` (inventory + efficacy: `summary=`, token-n rates, `use_rate`, prev-window / `delta_*`, `low_use`)
-- **Graph:** `backlinks`, `links`, `orphans`, `unresolved`
+- **Graph:** `backlinks`, `links`, `explore`, `orphans`, `unresolved`
 - **Organize:** `move`, `rename` (link-safe), `promote`, `supersede`, `moc`
 - **Layered memory:** optional `kind` + `status`/`supersedes` + `sources`
 - **Single shell runtime:** one bash/filesystem implementation; no headless
@@ -171,6 +171,27 @@ permission. For an older helper whose successful `help` lacks
 `related --json`, continue manual linking. Stop using suggestions on
 command or parsing errors. See the [capture flow](SKILL.md#7-suggested-capture-flow)
 for draft format, reading limits and stale candidates.
+
+### Follow a claim to a counterexample
+
+In the [exploration sample](scripts/e2e/fixtures/exploration), A requires
+a live cache (B). C contradicts B. Only A contains the query term. To see
+who else wrote about that dependency, run this from the repository root.
+
+```bash
+AGENT_MEMO_VAULT="$PWD/scripts/e2e/fixtures/exploration" \
+  ./scripts/memovault.sh explore A --hops 2 --explain
+```
+
+Look for C with `bridge` set to B's path. The second step goes against
+the written link, so its `from` still names C. Read both source passages
+before drawing a conclusion. No author asserted a direct link from A to C.
+
+The last JSON line summarizes limits and truncation. An isolated note
+returns just this summary. Exploration leaves notes and usage records
+untouched. Use ordinary `recall` for one hop or `recall --no-graph` for
+text only. See [exploration limits](SKILL.md#graph) and
+[the paired experiment](docs/DEVELOPMENT.md#checking-two-hop-paths).
 
 ### Which result comes first?
 

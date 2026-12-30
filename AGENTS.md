@@ -72,6 +72,7 @@ scripts/
   lib/obs.sh           ledger, cite, feedback, suggest, health
   lib/access.awk       match reads and citations to note identities
   lib/trace.awk        attribute hits, misses and candidate exposures
+  lib/reuse.awk        optional same-call graph-off attribution
   lib/observe.sh       read-only ledger reports
   lib/window.awk       select UTC ledger windows
   lib/report.awk       aggregate text and JSON output
@@ -121,6 +122,10 @@ a missing query is an error so `--limit` cannot be logged as `q=`.
 Use `explore <note> --hops 2 --explain` to follow existing links from a
 unique entry without writing notes or attribution events. Check each
 edge and the final budget summary. Ordinary recall stays at one hop.
+
+Use `--paired` only for an explicitly requested tracked, graph-on recall.
+Inspect additional citations with `observe --reuse`. Keep the private
+ledger local and omit the flag to stop pairing.
 
 Use `observe --compare previous` for a read-only comparison of adjacent
 168-hour ledger windows. Keep the query details from `misses` private.

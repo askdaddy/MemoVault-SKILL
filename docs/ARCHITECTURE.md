@@ -647,6 +647,99 @@ or incompatible source coverage can suppress a value. Text says unavailable,
 JSON uses null and `_reason` identifies the gap. This calculation never uses
 or changes the 12 historical snapshot deltas.
 
+## Same-call comparison
+
+Only `recall --paired` opts in. It requires a trace, expansion and one
+unambiguous K (default 5). Before protecting exact hits or adding graph
+candidates, run the normal graph-off sort and RRF merge on the original
+scores. Use the same output formatter and count bytes including final
+newlines. Keep graph-on ranking intact. Deleting neighbors from the final
+display would miss displaced notes and full-text protection. There is
+no second search or second recall event. Pairing adds work on the local
+machine and cannot guarantee a consistent filesystem during concurrent edits.
+
+The existing fixed `obs` slot has a second schema. For example, a JSON
+display of a full-text match, an outgoing neighbor and an incoming
+neighbor can produce the following token.
+
+```text
+obs=2:codex:0.12.0:1:foi:p1:5:1:j:392:124:1.none.0.0,0.untyped.0.1,0.untyped.0.2
+```
+
+The first five fields retain their roles. The suffix gives ranking
+policy, K, off count, common format (`t` text, `j` JSON, `e` explained
+JSON), on and off bytes, then one comma-separated tuple per final path.
+Bump the policy key when the scoring rules change, even if VERSION stays
+fixed. Never assign a policy or K to historical unpaired events.
+
+- Tuple order gives the on rank. The first value is the one-based off
+  rank, 0 for a confirmed absence from the top K or `?` for missing.
+  Empty displays use `-` for both lists. Origins imply zero hops for
+  full text and one for a graph neighbor.
+- The other values give the relation type, whether a reason was present
+  and an attempt-local evidence number. Full text uses `none.0.0`.
+  An untyped link remains `untyped`. Multiple occurrences keep only
+  agreed dimensions and use `?` for the ambiguous identity. The event
+  adds no text, reason, query, path chain or second path vector.
+- The reader checks the fixed prefix before free text and bounds numeric
+  fields. Unknown policy, bad ranks, collisions and inconsistent lengths
+  cannot create comparable citations. Missing ranks can leave some
+  positions comparable. Unknown format or lengths disable byte accounting
+  independently. Legacy readers can still credit tracked paths while
+  treating the new dimensions as unknown. Omit both flags to roll back
+  the workflow and leave old rows untouched.
+
+### Reading the reuse report
+
+`observe --reuse` adds the following breakdowns to each selected window.
+It uses the same clock, input and validated associations as plain observe.
+Check visible dates and timestamp errors first. Rotation can leave an
+apparently readable window incomplete. The report cannot reconstruct it.
+
+- Compare calls, hits, tracked hits and paired hits. `cohorts` splits
+  by version, policy, K, output format and declared caller. The unpaired,
+  untracked, invalid and unknown-policy counters describe exclusions.
+  Compare known origins with all positions, comparable positions with all
+  displays and comparable citations with tracked cited positions.
+- Count only later exact path uses in the same window, in file order
+  for equal seconds. One attempt and path count at most once per action.
+  `display_only_7d`, `read_only_7d`, direct citations and citations after
+  reading distinguish behavior. A later duplicate attempt cancels credit.
+  Renaming cannot transfer it. `evidence` groups paired positions by
+  origin, hop count, relation and reason presence.
+- `added_cite_rate` divides added cited positions by comparable cited
+  positions. The linked, full-text and unknown parts sum to that numerator.
+  `added_attempt_rate` uses distinct attempts with a comparable citation.
+  `moves` shows both ranks and conversions. A common position can rise,
+  fall or stay put. Only complete pairs contribute to displacement and
+  filled vacancies. Off-only notes count as displaced without assuming
+  they would have been cited.
+- `byte_delta_7d` sums on minus off for the same format within each
+  eligible pair. Check `byte_pairs_7d` and `missing_bytes_7d`. A negative
+  difference is valid. These are output bytes, with no token or billing
+  conversion. See [offline calibration](DEVELOPMENT.md#checking-additional-citations).
+
+### Independent signals
+
+No current writer records adoption, exploration use or matched ratings.
+The `signals` groups support explicit evidence in isolated exercises.
+Use disposable data only. Never add events to an existing user ledger.
+The six fixed fields in a synthetic pair look like this.
+
+```text
+ts=2026-12-30T00:00:00Z event=related evidence_v=1 trace=x.a item=1 action=shown
+ts=2026-12-30T00:00:01Z event=related evidence_v=1 trace=x.a item=1 action=adopted
+```
+
+Require a single presentation with the same channel, attempt and item
+before a recorded outcome. Identical outcomes count once. Conflicting
+ones stay unresolved. Count adopted versus declined for `related`,
+used versus unused for `explore` and either positive or negative versus
+unrated for `feedback`. Each numerator counts matched actions among
+resolved presentations in its own channel. No item evidence and no
+matched outcome have distinct reasons. An explicit decline alone yields
+zero. Never infer an outcome from a reachable path, a new link or a title.
+
 ## Access identity and recall field boundaries
 
 The access reducer joins a resolved read and citation by the hex bytes of

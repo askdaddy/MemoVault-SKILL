@@ -140,9 +140,9 @@ main() {
   separate "$base" "$candidate" || fail overlap
   fixture="$here/fixtures/connection"
   case "${3:-}" in
-    --fixture|--related|--explore) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
+    --fixture|--related|--explore|--reuse) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
       separate "$fixture" "$base" && separate "$fixture" "$candidate" || fail overlap ;;
-    --bench|--bench-related|--bench-explore) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
+    --bench|--bench-related|--bench-explore|--bench-reuse) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
     '') [ "$#" = 2 ] || fail usage ;;
     *) fail usage ;;
   esac
@@ -164,6 +164,16 @@ main() {
   stage "$candidate" "$root/candidate" >> "$root/header" 2>/dev/null || fail candidate
   exploring=0
   case "${3:-}" in
+    --reuse|--bench-reuse)
+      . "$here/reuse.sh" || fail driver
+      if [ "$3" = --bench-reuse ]; then
+        cat "$root/header"
+        reuse_bench "$4" 2>/dev/null
+        return $?
+      fi
+      reuse_report > "$root/report" 2>/dev/null || fail "$failure"
+      cat "$root/header" "$root/report"
+      return ;;
     --bench-explore)
       . "$here/explore-bench.sh" || fail driver
       cat "$root/header"

@@ -68,7 +68,7 @@ function clearDraft(    j,l,f) {
 function measure(g,m,q,src,dom,    j,b,correct,wrong,crossWrong,order,t,k) {
   rankNotes(src,0,m)
   if (exportArm && m==exportModel && g!="legacy")
-    exposure("t" q,(g=="note"?"note":"draft"),(src?"n" src:"d" q))
+    exposure("t" q,(g=="note"?"note":"draft"),(src?"n" src:draftId[q]))
   t=g SUBSEP m
   for (j=1;j<=shown && j<=3;j++) {
     b=top[j]; order=order (j==1?"":",") "n" b
@@ -123,6 +123,11 @@ FILENAME==ARGV[3] {
 FILENAME==ARGV[4] {
   if (NF!=8 || $2!~/^(draft|note|disputed)$/ || unique[$1]++ || !length($3) || !length($8)) invalid()
   group[++rows]=$2; subject[rows]=$3; where[rows]=$4
+  if (exportArm && $2!="note") {
+    draftKey=$3 SUBSEP $4 SUBSEP $5 SUBSEP $6
+    if (!(draftKey in firstDraft)) firstDraft[draftKey]="d" rows
+    draftId[rows]=firstDraft[draftKey]
+  }
   labels[rows]=($5=="-"?"":$5); summary[rows]=($6=="-"?"":$6); wanted[rows]=$7
   next
 }

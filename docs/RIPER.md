@@ -1507,3 +1507,7 @@ The acceptance thresholds and fixture remain unchanged.
   unknowns and evaluating the held-out families at three budgets.
 - Execute reused the staged comparison, ranking and recall checks. Only
   curated context enters shuffled packets. Historical counts stay separate.
+- Review pairs the public positive and negative controls with the former
+  CLI regression suite. See the [first report](DEVELOPMENT.md#first-offline-report-2026-12-31)
+  and [Issue #56](https://github.com/askdaddy/MemoVault-SKILL/issues/56).
+  An effective relationship in a real task requires separate evidence.

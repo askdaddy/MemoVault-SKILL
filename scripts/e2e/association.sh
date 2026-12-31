@@ -130,14 +130,19 @@ value_report() {
         relevance "$dir" > /dev/null || return 1
       awk -F '\t' -v OFS='\t' -v arm="$arm" '
         FILENAME==ARGV[1] {id[$1]="n" NR; next}
+        FILENAME==ARGV[2] {
+          if (!("q:" $1 in first)) first["q:" $1]="r" FNR
+          origin["q" FNR]=first["q:" $1]
+          next
+        }
         $3=="on" && $1=="rank" {
           if (!($4 in id)) exit 1
           if (++n<=3) items=items (n==1?"":",") id[$4]
         }
         $3=="on" && $1=="end" {
-          print "show",arm,$2,"recall","r" substr($2,2),(items?items:"-")
+          print "show",arm,$2,"recall",origin[$2],(items?items:"-")
           n=0; items=""
-        }' "$root/files" "$dir/data" || return 1
+        }' "$root/files" "$dir/vault/queries.tsv" "$dir/data" || return 1
     fi
   done
   failure=identity

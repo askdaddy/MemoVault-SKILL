@@ -580,3 +580,209 @@ answer. Assess real traffic separately with explicit authorization,
 identifiable policies, a sufficient observation window and sample and
 coverage thresholds agreed in advance. Without those conditions, report
 insufficient evidence and leave natural benefit unverified.
+
+### Preparing an offline value review
+
+From the repository root, use a fresh Bash session and a disposable
+directory outside both checkouts. Keep the exposure table and key private.
+Do not send raw notes, the key or the source directory to judges. Run the
+examples in this section in the same session.
+
+```bash
+set -eo pipefail
+umask 077
+scratch=$(mktemp -d /tmp/mv-review.XXXXXXXX)
+trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch"/{base,caller}
+export AGENT_MEMO_VAULT="$scratch/caller"
+git archive a6487fe6cecab871f8af34370a7effca124f775b | tar -xf - -C "$scratch/base"
+cp -R scripts/e2e/fixtures/value/live "$scratch/live"
+mkdir "$scratch/packet"
+cp "$scratch/live/"{tasks,extracts}.tsv "$scratch/packet/"
+./scripts/e2e/compare.sh "$scratch/base" . --value-tags "$scratch/live" \
+  > "$scratch/packet/frames.tsv"
+./scripts/e2e/value.sh blind "$scratch/packet" 73191 > "$scratch/blind.tsv"
+./scripts/e2e/value.sh key "$scratch/packet" 73191 > "$scratch/private.tsv"
+```
+
+Use `--value` for two full scorers or `--value-tags` to restrict A to tags
+for related notes. Both use graph-on recall for the query cases. The
+driver checks the same graph, fixture and eligibility before exporting
+the first three positions. Missing related support gives an unavailable
+diagnostic and no score. A failed comparison exits 2. Existing comparison
+modes keep their previous output. Run each export outside the fixture.
+
+#### Private inputs and handoff
+
+Use UTF-8 TSV without headers, CRs, control characters or embedded tabs.
+The local driver also uses the standard `iconv` utility to check encoding.
+IDs start with an ASCII letter and contain up to 80 letters, digits,
+underscores or hyphens. The three files below form one immutable packet.
+Freeze the cases, family split, rubric and seed before reviewing.
+
+| File | Fields in order |
+|---|---|
+| `frames.tsv` | One `arm` row per method with A/B, HEAD or `unknown`, runtime SHA-256, corpus SHA-256, graph SHA-256, eligibility policy ID, exclusion policy ID, depth 3 and method ID |
+| Same file | One `show` row per arm and trial with A/B, trial ID, kind, source ID and ordered target IDs separated by commas. Use `-` for no results |
+| `tasks.tsv` | Trial ID, intent family, `tune` or `holdout`, intent ID, comma-separated slices, curated question and source context |
+| `extracts.tsv` | One target ID and curated excerpt per candidate |
+
+The export uses `n` plus the one-based index in the sorted eligible file
+list. `h3-4` hides the pair from note 3 to note 4. `t1` refers to the first
+`trials.tsv` row. Drafts and queries use synthetic sources `d1` and `r1`.
+Identical draft inputs or repeated query strings keep the first source ID.
+The first `queries.tsv` row gives recall trial `q1`. Supply pre-cleaned
+drafts with the source removed. Keep links, identities and direct answers
+out of the scoring text in a leave-one-out experiment. Hidden trials use
+the existing feature mask. Use a fresh export and separate packet after
+any input change. Do not edit ranks to match a previous key.
+
+A frozen exposure table can also come from an isolated earlier run.
+Keep both receipts and the original positions. The evaluator can check
+matching metadata and IDs, not authenticate a hand-made table. Do not
+reconstruct one from a histogram. Attach the same canonical source ID
+to repeated exposures. The review unit is intent, source and target.
+Reversing direction creates another unit. Only the first three distinct
+positions of each arm are in scope. Duplicate targets in a row are invalid.
+
+- Use trial kinds `draft`, `note`, `hidden` or `recall`. Tag slices as
+  `cross`, `local`, `isolated`, `noanswer`, `homonym` or `opposite`.
+  Slices can overlap. Assign paraphrases to one family before tuning.
+  Duplicate prompts and intent IDs cannot cross families. Human review
+  must still identify semantic paraphrases.
+- Prepare only enough neutral text to judge the question. Inspect each
+  rendered row for names, traceable phrases, link hints and leaked answers.
+  The format filter catches common mechanical cues only. Never hand out
+  the private inputs, seed, key, scores, old links, alternate versions or
+  method names. Keep sensitive material local. Use an unshared seed from
+  1 to 999999999. The example seed and ratings are public test data.
+- Give the same anonymous packet to two independent readers. The five
+  fields are batch, item, question, context and excerpt. For `link` ask
+  whether the source should point to this item. For `help` ask whether
+  the item would change or improve the current decision. Do not infer
+  either from the other. The private key matches batch and item to the
+  intent, source, target and split. Withhold it until judgments are in.
+
+#### Recording and resolving judgments
+
+Each person returns a separate file. Each row contains batch, item, axis
+(`link` or `help`), distinct reviewer ID, grade, integer seconds or `-`,
+and a short rationale. Use the same reviewer ID throughout each file.
+Keep both original files immutable. Count `high` (changes the decision)
+and `useful` (adds usable evidence) as effective. Use `weak` for a topical
+connection alone, `irrelevant` for no connection, `misleading` for a harmful
+inference and `unknown` for insufficient evidence.
+
+For disagreements a third person may return a row in the same format.
+An empty file means no decisions. Missing votes, unresolved disagreements
+and final `unknown` stay pending. Agreement measures exact grades before
+adjudication among items with both votes. The batch binds the input
+digests, seed and rubric version. Invalid rows, duplicate votes, reused
+reviewer IDs, stale batches and unsolicited overrides stop scoring with
+exit 2 and no partial report. Reordering vote rows is harmless.
+
+```bash
+v=scripts/e2e/value.sh
+for name in calibration layers; do
+  pack="scripts/e2e/fixtures/value/$name"
+  "$v" blind "$pack" 73191
+  "$v" key "$pack" 73191
+  "$v" score "$pack" 73191 "$pack"/{first,second,arbiter}.tsv \
+    > "$scratch/$name.report" || exit 1
+  grep -E '^(review=|decision=|delta=link slice=holdout |complete=)' \
+    "$scratch/$name.report"
+done
+```
+
+Use only the aggregate rows for sharing. Keep even anonymous `change`
+rows and the batch fingerprint local for private runs. To withdraw, stop
+distributing and scoring the packet. Exclude withdrawn votes and rerun
+with a fresh packet if inputs changed. No product switch, installation,
+ledger backfill or note migration is involved.
+
+#### Reading the paired report
+
+Each `axis` has separate trial counts, exposure totals, fractions and
+changes. `hit` counts trials with any confirmed effective result. A refusal
+is a trial with no display under that budget. These fractions use all
+trials in the slice, including no-answer cases. An empty denominator is
+unavailable. A pending item contributes to the upper bound only.
+
+| Budget | Positions kept for each trial | Denominator of `useful` and `upper` |
+|---|---|---|
+| `fixed` | First three, with vacancies | Three times the number of trials |
+| `equal` | The shorter of the two lists, capped at three | Sum of those common lengths |
+| `natural` | Each arm's own first three | Positions actually displayed |
+
+`known`, `misleading` and its upper bound always use displayed positions.
+`directions` counts distinct effective ordered endpoints. `pairs` ignores
+direction. For drafts and queries these include the synthetic source.
+Review costs count each distinct item once per arm, including arbitration.
+The same review can be shared across arms, so use `review` for total labor.
+Missing timings are unavailable. `per100` scales net effective positions
+by trial count. `directions_per100_sources` uses the net distinct effective
+directions per hundred distinct sources, including those with no results.
+
+The change records use the one-based trial order and the blind item ID.
+A change in rank alone is neither a gain nor a loss. For each unresolved
+item, subtract its A multiplicity from its B multiplicity. Add only
+negative weights to the confirmed net for `low` and only positive weights
+for `high`. A shared unknown cancels if its exposure counts are equal.
+For precision, weight by the opposite arm's display denominator first.
+
+Read `decision` for each question separately. Only held-out families
+contribute. The worst-case equal-budget net must stay positive after
+dropping the strongest contributing family. Actual display precision
+must hold or improve. Neither the misleading count nor its rate may
+increase. Treat `withhold` (pending evidence), `do_not_adopt` and missing
+common budgets as no recommendation. An exit of zero means that the
+report completed. An `adopt` on a synthetic control tests the decision
+rule only. It cannot establish a product improvement.
+
+#### First offline report, 2026-12-31
+
+The following labels and durations are **synthetic**. Both examples use
+seed 73191 and the checked-in [review inputs](../scripts/e2e/fixtures/value).
+The table shows confirmed effective positions for the link question.
+
+| Input | Trials | Fixed A / B | Equal A / B | Natural A / B | Equal net bounds |
+|---|---:|---|---|---|---|
+| Calibration, all held out | 3 | 2/9 vs 2/9 | 2/3 vs 2/3 | 2/3 vs 2/5 | 0 to 1 |
+| Layers, tuning | 4 | 3/12 vs 3/12 | 3/3 vs 3/3 | 3/3 vs 3/3 | 0 to 0 |
+| Layers, held out | 3 | 1/9 vs 3/9 | 1/4 vs 3/4 | 1/4 vs 3/4 | 2 to 2 |
+
+- **Calibration.** A shows `x,y` then `z` then nothing. B shows `w,x,y`,
+  `v` and `q`. Four of six original link votes agree. The adjudicator
+  accepts `w` as link evidence. It is weak for solving the task. B loses
+  `z`, retains a disputed `v` and adds misleading `q`. B's natural link
+  upper bound is 3/5. The equal task-help net ranges from -1 to 0.
+  Neither axis qualifies. A takes 60 scripted seconds for link review.
+  B lacks a timing. Natural refusals are 1/3 and 0/3.
+- **Layers.** Seven trials produce eight review items across both arms.
+  The two directions of the ice comparison count separately. The repeated
+  direction costs one review. A and B have 3 and 5 effective directions
+  and 2 and 4 distinct effective pairs. Both take 120 scripted seconds per
+  axis in their own projections. The held-out fruit and pigment families
+  each gain one effective item. The shared clock uncertainty cancels.
+  Both axes pass this positive control with a leave-one-family-out net of 1.
+- **Unrated scorer run.** On the four-note example above, the two arms
+  show 6 and 14 positions over eight trials and have six common slots.
+  The union has 14 review items. Without judgments they all remain
+  pending. Do not infer eight useful additions from the display difference.
+
+**Historical comparison.** The [December 30 baseline](https://github.com/askdaddy/MemoVault-SKILL/issues/56#issuecomment-8240855331)
+used 102 held-out drafts, 98 with neighbors. The tag and full methods
+recovered at least one neighbor for 41/98 and 78/98 drafts and recovered
+58/296 and 120/296 known directions. At equal lengths both reached 41/98
+drafts and the counts became 58/101 and 59/101. Of the 62 net directions
+(68 gained, 6 lost), 61 came from extra positions. The 148 unconfirmed
+positions among 268 displays are distinct from the separate experiment
+hiding 148 existing pairs. Only aggregate arithmetic was checked here.
+The private snapshot and per-item export were unavailable for this run.
+
+**Independent human judgments.** No real ratings are available. The
+20-query regression is a separate check on retrieval behavior.
+
+**Observed use.** The historical window had no paired calls. Additional
+citations and real task benefits remain unmeasured. No collection was
+enabled. Omit the new offline options to keep the previous workflow.

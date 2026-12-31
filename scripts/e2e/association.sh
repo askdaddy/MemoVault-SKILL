@@ -7,7 +7,7 @@ related_supported() {
 }
 
 related_report() {
-  local side dir corpus mode trials
+  local side dir corpus mode trials arm="" model=all
   failure=fixture
   safe_tree "$fixture" && [ -d "$fixture/brain" ] && [ -f "$fixture/queries.tsv" ] &&
     [ -f "$fixture/expect.tsv" ] && [ ! -e "$fixture/.memovault" ] || return 1
@@ -45,8 +45,15 @@ related_report() {
       continue
     }
     printf 'capability=related arm=%s status=measured\n' "$side"
+    if [ -n "${1:-}" ]; then
+      arm=B; model=all
+      if [ "$side" = base ]; then
+        arm=A
+        if [ "$1" = --value-tags ]; then model=tag; fi
+      fi
+    fi
     for mode in hidden labeled; do
-      MV_ROOT="$dir/vault" awk -F '\t' -v related=1 -v batch=1 -v limit=5 -v mode="$mode" \
+      MV_ROOT="$dir/vault" awk -F '\t' -v related=1 -v batch=1 -v limit=5 -v mode="$mode" -v exportArm="$arm" -v exportModel="$model" \
         -f "$dir/scripts/lib/output.awk" -f "$dir/scripts/lib/related.awk" -f "$here/association.awk" \
         "$root/files" "$dir/rows" "$root/controls" "$trials" "$fixture/expect.tsv" || return 1
     done
@@ -91,3 +98,54 @@ related_bench() (
   done
   exit "$status"
 )
+
+# Suppress all labels, model scores and query text. The resulting table is
+# private input for value.sh, never a packet for a judge.
+value_report() {
+  local side dir arm model graph corpus
+  related_report "$1" > "$root/association" || return 1
+  if grep -q '^capability=related .* status=unavailable' "$root/association"; then
+    grep '^capability=related ' "$root/association"
+    printf 'comparison=unavailable reason=missing_capability\n'
+    return
+  fi
+  failure=value_manifest
+  corpus="$(awk -F '[= ]' '/^corpus=/{print $2}' "$root/association")" || return 1
+  graph="$(digest < "$root/base/graph")" || return 1
+  for side in base candidate; do
+    dir="$root/$side"
+    arm=B; model=all
+    if [ "$side" = base ]; then
+      arm=A
+      if [ "$1" = --value-tags ]; then model=tag; fi
+    fi
+    awk -v arm="$arm" -v side="$side" -v model="$model" -v graph="$graph" -v corpus="$corpus" '
+      $1=="side=" side {
+        sub(/^head=/,"",$3); sub(/^runtime=/,"",$4)
+        print "arm",arm,$3,$4,corpus,graph,"active-v1","masked-v1",3,model
+      }' OFS='\t' "$root/header" || return 1
+    if [ -s "$fixture/queries.tsv" ]; then
+      failure=value_recall
+      cp "$fixture/queries.tsv" "$dir/vault/" &&
+        relevance "$dir" > /dev/null || return 1
+      awk -F '\t' -v OFS='\t' -v arm="$arm" '
+        FILENAME==ARGV[1] {id[$1]="n" NR; next}
+        FILENAME==ARGV[2] {
+          if (!("q:" $1 in first)) first["q:" $1]="r" FNR
+          origin["q" FNR]=first["q:" $1]
+          next
+        }
+        $3=="on" && $1=="rank" {
+          if (!($4 in id)) exit 1
+          if (++n<=3) items=items (n==1?"":",") id[$4]
+        }
+        $3=="on" && $1=="end" {
+          print "show",arm,$2,"recall",origin[$2],(items?items:"-")
+          n=0; items=""
+        }' "$root/files" "$dir/vault/queries.tsv" "$dir/data" || return 1
+    fi
+  done
+  failure=identity
+  [ "$(fingerprint "$fixture")" = "$corpus" ] || return 1
+  awk -F '\t' '$1=="show"' "$root/association"
+}

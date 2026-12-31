@@ -1,0 +1,12 @@
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u1	link	second	misleading	10	Outdoor light is the wrong condition
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u1	help	second	misleading	10	Outdoor light is the wrong condition
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u2	link	second	useful	-	The name may locate the station
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u2	help	second	unknown	-	The station identity is uncertain
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u3	link	second	high	10	Lighting changed across washes
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u3	help	second	high	10	Lighting changed across washes
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u4	link	second	weak	10	The wash had a different duration
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u4	help	second	weak	10	A second wash is relevant to colour retention
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u5	link	second	weak	10	Jar size does not explain the measurement
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u5	help	second	irrelevant	10	Jar size does not explain the measurement
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u6	link	second	high	10	A unit conversion explains the apparent change
+v1-908de6a476db21c2537e2699a462c5214579b9de1c57e89595b2a80f2ce72e21	u6	help	second	useful	10	A unit conversion explains the apparent change

@@ -3,7 +3,16 @@
 function fraction(x,n) {return n ? (x+0) "/" n : "unavailable"}
 function domainOf(p,    x) {split(p,x,"/");return x[2]}
 function within(r,k) {return r>0 && r<=k}
+# Only the private exposure stream contains trial and candidate IDs.
+function exposure(trial,kind,src,    j,items) {
+  for (j=1;j<=shown && j<=3;j++) items=items (j==1?"":",") "n" top[j]
+  printf "show\t%s\t%s\t%s\t%s\t%s\n",exportArm,trial,kind,src,(items?items:"-")
+}
 function hidden(a,h,m,    b,v,above,ties,prior,best,worst,stable,cross,k,ctrl,x,y) {
+  if (exportArm && m=="all") {
+    rankNotes(a,h,exportModel)
+    exposure("h" a "-" h,"hidden","n" a)
+  }
   rankNotes(a,h,m)
   v=score[h]
   if (v) {
@@ -58,6 +67,8 @@ function clearDraft(    j,l,f) {
 }
 function measure(g,m,q,src,dom,    j,b,correct,wrong,crossWrong,order,t,k) {
   rankNotes(src,0,m)
+  if (exportArm && m==exportModel && g!="legacy")
+    exposure("t" q,(g=="note"?"note":"draft"),(src?"n" src:draftId[q]))
   t=g SUBSEP m
   for (j=1;j<=shown && j<=3;j++) {
     b=top[j]; order=order (j==1?"":",") "n" b
@@ -112,6 +123,11 @@ FILENAME==ARGV[3] {
 FILENAME==ARGV[4] {
   if (NF!=8 || $2!~/^(draft|note|disputed)$/ || unique[$1]++ || !length($3) || !length($8)) invalid()
   group[++rows]=$2; subject[rows]=$3; where[rows]=$4
+  if (exportArm && $2!="note") {
+    draftKey=$3 SUBSEP $4 SUBSEP $5 SUBSEP $6
+    if (!(draftKey in firstDraft)) firstDraft[draftKey]="d" rows
+    draftId[rows]=firstDraft[draftKey]
+  }
   labels[rows]=($5=="-"?"":$5); summary[rows]=($6=="-"?"":$6); wanted[rows]=$7
   next
 }
@@ -120,6 +136,13 @@ FILENAME==ARGV[5] && $1=="draft" {
 }
 END {
   if (bad || !nodes) exit 1
+  if (exportArm) {
+    for (i=1;i<=nodes;i++) {
+      if ((getline p < ARGV[1])<=0 || path[i]!=p) invalid()
+    }
+    if ((getline p < ARGV[1])!=0) invalid()
+    close(ARGV[1])
+  }
   for (i=1;i<=nodes;i++) features(i)
   if (mask) {
     recover("simple"); recover("all")

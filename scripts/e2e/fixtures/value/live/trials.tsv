@@ -1,0 +1,4 @@
+t1	draft	Gauge check	lab	flow,gauge	Confirm pressure drops	brain/lab/meter.md	control
+t2	note	brain/lab/meter.md	-	-	-	brain/river/bend.md	cross
+t3	note	brain/lab/bank.md	-	-	-	-	isolated
+t4	draft	Inspect a bank	river	silt,bank	Grain storage	brain/lab/bank.md	homonym

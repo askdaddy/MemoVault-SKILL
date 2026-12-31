@@ -1,0 +1,16 @@
+arm	A	unknown	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd	active-v1	masked-v1	3	tag
+arm	B	unknown	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd	active-v1	masked-v1	3	all
+show	A	c1	hidden	a	b
+show	B	c1	hidden	a	b
+show	A	c2	hidden	b	a
+show	B	c2	hidden	b	a
+show	A	c3	hidden	a	b
+show	B	c3	hidden	a	b
+show	A	c4	note	c	-
+show	B	c4	note	c	-
+show	A	c5	recall	r	d,e
+show	B	c5	recall	r	d,f
+show	A	c6	draft	g	h
+show	B	c6	draft	g	j
+show	A	c7	note	k	l
+show	B	c7	note	k	l

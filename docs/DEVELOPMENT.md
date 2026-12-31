@@ -605,3 +605,90 @@ driver checks the same graph, fixture and eligibility before exporting
 the first three positions. Missing related support gives an unavailable
 diagnostic and no score. A failed comparison exits 2. Existing comparison
 modes keep their previous output. Run each export outside the fixture.
+
+#### Private inputs and handoff
+
+Use UTF-8 TSV without headers, CRs, control characters or embedded tabs.
+The local driver also uses the standard `iconv` utility to check encoding.
+IDs start with an ASCII letter and contain up to 80 letters, digits,
+underscores or hyphens. The three files below form one immutable packet.
+Freeze the cases, family split, rubric and seed before reviewing.
+
+| File | Fields in order |
+|---|---|
+| `frames.tsv` | One `arm` row per method with A/B, HEAD or `unknown`, runtime SHA-256, corpus SHA-256, graph SHA-256, eligibility policy ID, exclusion policy ID, depth 3 and method ID |
+| Same file | One `show` row per arm and trial with A/B, trial ID, kind, source ID and ordered target IDs separated by commas. Use `-` for no results |
+| `tasks.tsv` | Trial ID, intent family, `tune` or `holdout`, intent ID, comma-separated slices, curated question and source context |
+| `extracts.tsv` | One target ID and curated excerpt per candidate |
+
+The export uses `n` plus the one-based index in the sorted eligible file
+list. `h3-4` hides the pair from note 3 to note 4. `t1` refers to the first
+`trials.tsv` row. Drafts and queries use synthetic sources `d1` and `r1`.
+The first `queries.tsv` row gives recall trial `q1`. Supply pre-cleaned
+drafts with the source removed. Keep links, identities and direct answers
+out of the scoring text in a leave-one-out experiment. Hidden trials use
+the existing feature mask. Use a fresh export and separate packet after
+any input change. Do not edit ranks to match a previous key.
+
+A frozen exposure table can also come from an isolated earlier run.
+Keep both receipts and the original positions. The evaluator can check
+matching metadata and IDs, not authenticate a hand-made table. Do not
+reconstruct one from a histogram. Attach the same canonical source ID
+to repeated exposures. The review unit is intent, source and target.
+Reversing direction creates another unit. Only the first three distinct
+positions of each arm are in scope. Duplicate targets in a row are invalid.
+
+- Use trial kinds `draft`, `note`, `hidden` or `recall`. Tag slices as
+  `cross`, `local`, `isolated`, `noanswer`, `homonym` or `opposite`.
+  Slices can overlap. Assign paraphrases to one family before tuning.
+  Duplicate prompts and intent IDs cannot cross families. Human review
+  must still identify semantic paraphrases.
+- Prepare only enough neutral text to judge the question. Inspect each
+  rendered row for names, traceable phrases, link hints and leaked answers.
+  The format filter catches common mechanical cues only. Never hand out
+  the private inputs, seed, key, scores, old links, alternate versions or
+  method names. Keep sensitive material local. Use an unshared seed from
+  1 to 999999999. The example seed and ratings are public test data.
+- Give the same anonymous packet to two independent readers. The five
+  fields are batch, item, question, context and excerpt. For `link` ask
+  whether the source should point to this item. For `help` ask whether
+  the item would change or improve the current decision. Do not infer
+  either from the other. The private key matches batch and item to the
+  intent, source, target and split. Withhold it until judgments are in.
+
+#### Recording and resolving judgments
+
+Each person returns a separate file. Each row contains batch, item, axis
+(`link` or `help`), distinct reviewer ID, grade, integer seconds or `-`,
+and a short rationale. Use the same reviewer ID throughout each file.
+Keep both original files immutable. Count `high` (changes the decision)
+and `useful` (adds usable evidence) as effective. Use `weak` for a topical
+connection alone, `irrelevant` for no connection, `misleading` for a harmful
+inference and `unknown` for insufficient evidence.
+
+For disagreements a third person may return a row in the same format.
+An empty file means no decisions. Missing votes, unresolved disagreements
+and final `unknown` stay pending. Agreement measures exact grades before
+adjudication among items with both votes. The batch binds the input
+digests, seed and rubric version. Invalid rows, duplicate votes, reused
+reviewer IDs, stale batches and unsolicited overrides stop scoring with
+exit 2 and no partial report. Reordering vote rows is harmless.
+
+```bash
+v=scripts/e2e/value.sh
+for name in calibration layers; do
+  pack="scripts/e2e/fixtures/value/$name"
+  "$v" blind "$pack" 73191
+  "$v" key "$pack" 73191
+  "$v" score "$pack" 73191 "$pack"/{first,second,arbiter}.tsv \
+    > "$scratch/$name.report" || exit 1
+  grep -E '^(review=|decision=|delta=link slice=holdout |complete=)' \
+    "$scratch/$name.report"
+done
+```
+
+Use only the aggregate rows for sharing. Keep even anonymous `change`
+rows and the batch fingerprint local for private runs. To withdraw, stop
+distributing and scoring the packet. Exclude withdrawn votes and rerun
+with a fresh packet if inputs changed. No product switch, installation,
+ledger backfill or note migration is involved.

@@ -16,6 +16,7 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 ### Added
 
 - Prepare shuffled review packets for paired, local knowledge evaluations.
+  Compare link value and task help at fixed, equal and natural budgets.
   Private exposure tables stay separate from curated excerpts (#56).
 
 - Opt into a local graph-off comparison with tracked `recall --paired`.

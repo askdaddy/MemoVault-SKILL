@@ -17,6 +17,7 @@ digest() {
 
 case "${1:-}" in
   blind|key) [ "$#" -eq 3 ] || fail usage ;;
+  score) [ "$#" -eq 6 ] || fail usage ;;
   *) fail usage ;;
 esac
 here="$(cd -P -- "$(dirname "$0")" && pwd)" || fail driver
@@ -30,7 +31,7 @@ trap 'exit 130' INT TERM HUP
 # Freeze the exact bytes to be validated and consumed, including file
 # boundaries. Review order is independent of the order of the returned votes.
 i=0
-for path in "$input/frames.tsv" "$input/tasks.tsv" "$input/extracts.tsv"; do
+for path in "$input/frames.tsv" "$input/tasks.tsv" "$input/extracts.tsv" "$@"; do
   i=$((i+1))
   [ -f "$path" ] && [ ! -L "$path" ] && [ -r "$path" ] || fail input
   cat < "$path" > "$root/$i" 2>/dev/null || fail input
@@ -43,6 +44,9 @@ batch="$(
   } | digest
 )" || fail digest
 set -- "$root/1" "$root/2" "$root/3"
+if [ "$mode" = score ]; then
+  set -- -f "$here/value-score.awk" "$@" "$root/4" "$root/5" "$root/6"
+fi
 awk -F '\t' -v seed="$seed" -v batch="v1-$batch" -v mode="$mode" \
   -f "$here/value.awk" "$@" > "$root/out" || fail invalid_records
 cat "$root/out"

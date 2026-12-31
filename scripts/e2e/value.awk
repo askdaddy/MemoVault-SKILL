@@ -22,18 +22,17 @@ function receipt(a,    pair) {
   lock=pair
 }
 function exposure(a,t,g,s,    j,b,n,x) {
-  if (NF!=6 || !token(t) || !token(s) || g!~/^(draft|note|hidden|recall)$/ || present[a,t]++) reject()
+  if (NF!=6 || !length($6) || !token(t) || !token(s) || g!~/^(draft|note|hidden|recall)$/ || present[a,t]++) reject()
   if (t in kind) {
     if (kind[t]!=g || src[t]!=s) reject()
   } else { kind[t]=g; src[t]=s; trial[++trials]=t }
   n=($6=="-"?0:split($6,x,","))
-  if (n>3) n=3
   for (j=1;j<=n;j++) {
     b=x[j]
     if (!token(b) || s==b || position[a,t,b]) reject()
     position[a,t,b]=j; ordered[a,t,j]=b
   }
-  count[a,t]=n
+  count[a,t]=(n>3?3:n)
 }
 function task(t,f,p,i,    n,x,j) {
   if (NF!=7 || !(t in kind) || (t in intent) || !token(i) || !token(f) ||

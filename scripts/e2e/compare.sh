@@ -140,7 +140,7 @@ main() {
   separate "$base" "$candidate" || fail overlap
   fixture="$here/fixtures/connection"
   case "${3:-}" in
-    --fixture|--related|--explore|--reuse) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
+    --fixture|--related|--explore|--reuse|--value|--value-tags) [ -n "$4" ] && fixture="$(physical "$4")" || fail fixture
       separate "$fixture" "$base" && separate "$fixture" "$candidate" || fail overlap ;;
     --bench|--bench-related|--bench-explore|--bench-reuse) case "$4" in 100|500|1000) ;; *) fail size ;; esac ;;
     '') [ "$#" = 2 ] || fail usage ;;
@@ -164,6 +164,11 @@ main() {
   stage "$candidate" "$root/candidate" >> "$root/header" 2>/dev/null || fail candidate
   exploring=0
   case "${3:-}" in
+    --value|--value-tags)
+      . "$here/association.sh" || fail driver
+      value_report "$3" > "$root/report" 2>/dev/null || fail "$failure"
+      cat "$root/report"
+      return ;;
     --reuse|--bench-reuse)
       . "$here/reuse.sh" || fail driver
       if [ "$3" = --bench-reuse ]; then
@@ -340,6 +345,16 @@ explore_collect() {
   [ "$(fingerprint "$dir/vault")" = "$corpus" ]
 }
 
+relevance() {
+  local dir="$1"
+  # Relevance is measured before probes change the input text.
+  awk -F '\t' '
+    NF!=4 || $1~/^--/ || $1!~/[^[:space:]]/ || $0~/\r/ || $2=="" || $3=="" || $4=="" {exit 1}
+    {split($2,t,","); print "q" NR "\t" $1 "\t" (t[1]~/^brain\// ? "path:" t[1] : "-")}
+  ' "$dir/vault/queries.tsv" > "$dir/vault/cases.tsv" || return 1
+  if [ -s "$dir/vault/cases.tsv" ]; then replay "$dir" relevance || return 1; fi
+}
+
 collect() {
   local dir="$1" path token id
   controls "$dir" && cp -R "$fixture/." "$dir/vault/" &&
@@ -354,12 +369,7 @@ collect() {
     failure="${dir##*/}_replay"
   fi
   : > "$dir/data" || return 1
-  # Relevance is measured before probes change the input text.
-  awk -F '\t' '
-    NF!=4 || $1~/^--/ || $1!~/[^[:space:]]/ || $0~/\r/ || $2=="" || $3=="" || $4=="" {exit 1}
-    {split($2,t,","); print "q" NR "\t" $1 "\t" (t[1]~/^brain\// ? "path:" t[1] : "-")}
-  ' "$dir/vault/queries.tsv" > "$dir/vault/cases.tsv" || return 1
-  if [ -s "$dir/vault/cases.tsv" ]; then replay "$dir" relevance || return 1; fi
+  relevance "$dir" || return 1
   id=0
   while IFS= read -r path; do
     id=$((id+1))

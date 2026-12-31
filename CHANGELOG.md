@@ -15,6 +15,9 @@ unless `VERSION` also bumps, in which case add `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
+- Prepare shuffled review packets for paired, local knowledge evaluations.
+  Private exposure tables stay separate from curated excerpts (#56).
+
 - Opt into a local graph-off comparison with tracked `recall --paired`.
   Inspect added citations, full-text rank changes, displacement and byte
   costs with read-only `observe --reuse`. Offline controls test attribution.

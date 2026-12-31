@@ -1,0 +1,7 @@
+c1	frost	tune	ice	cross	Compare evidence for freezing	A shaded lake froze in November.
+c2	frost	tune	ice	cross	Compare evidence for freezing	A nearby stream stayed liquid in November.
+c3	frost	tune	ice	cross	Compare evidence for freezing	A shaded lake froze in November.
+c4	orphan	tune	quiet	isolated,noanswer	Identify an unknown textile	The swatch was lost.
+c5	fruit	holdout	ripe	homonym	Choose a pear harvest date	The orchard is north of the hills.
+c6	pigment	holdout	paint	opposite	Control pigment fading	The cloth is dyed with a light sensitive dye.
+c7	clock	holdout	shift	local	Check the timing of a transit	The observing site uses civil time.

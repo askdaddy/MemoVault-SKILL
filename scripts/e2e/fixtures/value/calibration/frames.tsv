@@ -1,0 +1,8 @@
+arm	A	unknown	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd	active-v1	masked-v1	3	tag
+arm	B	unknown	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd	active-v1	masked-v1	3	all
+show	A	first	draft	d1	x,y
+show	B	first	draft	d1	w,x,y
+show	A	second	note	s	z
+show	B	second	note	s	v
+show	A	third	recall	r	-
+show	B	third	recall	r	q

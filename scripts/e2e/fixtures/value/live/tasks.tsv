@@ -1,0 +1,8 @@
+h3-4	sediment	tune	bend	local	Trace sediment flow	The river carries fine sediment.
+h4-3	sediment	tune	ford	local	Assess flood evidence	The crossing floods every spring.
+q1	readings	holdout	log	cross	Find pressure readings	The survey compares instruments from two locations.
+q2	missing	holdout	none	noanswer	Find a control from a second season	Only one season was sampled.
+t1	readings	holdout	calibration	cross	Check a gauge	The new instrument sometimes loses pressure.
+t2	readings	holdout	meter	cross	Compare pressure drops	A laboratory recorded a pressure change.
+t3	seeds	tune	dry	isolated	Check the grain store	The seed collection is in storage.
+t4	seeds	tune	bank	homonym,opposite	Inspect a seed bank	The grain must remain dry.

@@ -1496,3 +1496,14 @@ The acceptance thresholds and fixture remain unchanged.
   and independent offline checks on the merged #45 baseline.
 - Review tracks synthetic evidence and the limits of natural attribution
   in [Issue #46](https://github.com/askdaddy/MemoVault-SKILL/issues/46).
+
+## 2026-12-31 - Issue #56 - Compare value at equal review cost
+
+- Research found that extra positions accounted for 61 of 62 additional
+  historically linked directions. An unlinked result still needs review.
+- Innovate chose an offline packet and a separate private mapping over
+  sharing a ranked spreadsheet or deploying a review service.
+- Plan approved independently judging link value and task help, preserving
+  unknowns and evaluating the held-out families at three budgets.
+- Execute reused the staged comparison, ranking and recall checks. Only
+  curated context enters shuffled packets. Historical counts stay separate.

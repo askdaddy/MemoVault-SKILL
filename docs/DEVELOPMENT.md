@@ -580,3 +580,28 @@ answer. Assess real traffic separately with explicit authorization,
 identifiable policies, a sufficient observation window and sample and
 coverage thresholds agreed in advance. Without those conditions, report
 insufficient evidence and leave natural benefit unverified.
+
+### Preparing an offline value review
+
+Run the comparison in an isolated scratch directory as above. Use two
+trusted checkouts supporting related notes, for example the merged #46
+revision and this checkout. Keep both the exposure table and the key
+private. Do not send raw notes, the key or the source directory to judges.
+
+```bash
+umask 077
+cp -R scripts/e2e/fixtures/value/live "$scratch/live"
+mkdir "$scratch/packet"
+cp "$scratch/live/"{tasks,extracts}.tsv "$scratch/packet/"
+./scripts/e2e/compare.sh "$scratch/base" . --value-tags "$scratch/live" \
+  > "$scratch/packet/frames.tsv"
+./scripts/e2e/value.sh blind "$scratch/packet" 73191 > "$scratch/blind.tsv"
+./scripts/e2e/value.sh key "$scratch/packet" 73191 > "$scratch/private.tsv"
+```
+
+Use `--value` for two full scorers or `--value-tags` to restrict A to tags
+for related notes. Both use graph-on recall for the query cases. The
+driver checks the same graph, fixture and eligibility before exporting
+the first three positions. Missing related support gives an unavailable
+diagnostic and no score. A failed comparison exits 2. Existing comparison
+modes keep their previous output. Run each export outside the fixture.

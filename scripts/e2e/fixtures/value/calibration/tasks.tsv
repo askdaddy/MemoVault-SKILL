@@ -1,0 +1,3 @@
+first	colour	holdout	tint	cross	Compare two colour measurements	Both samples came from the same dye bath.
+second	flow	holdout	drift	homonym	Explain a change in river flow	The upstream gauge was replaced last week.
+third	light	holdout	empty	noanswer,opposite	Choose a reading for a dark enclosure	No sensor was inside the enclosure.
